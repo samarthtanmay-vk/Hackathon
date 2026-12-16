@@ -445,10 +445,10 @@ void loop() {
   uint32_t us = micros();
 
 #if SIM_MODE
+  simButtons();                          // every loop so short taps are not missed
   static uint32_t lastSimMs = 0;
   if (now - lastSimMs >= 20) {           // 50 Hz is plenty, keeps Wokwi fast
     lastSimMs = now;
-    simButtons();
     simUpdate(now);
   }
 #else
