@@ -56,11 +56,11 @@ const int PIN_BTN_BROKEN = 19; // SIM only (USB D+ on the real board)
 
 // ---------------- Tuning ----------------
 const uint8_t  MPU_ADDR        = 0x68;
-const uint32_t SAMPLE_US       = 2000;   // 500 Hz accel sampling
-const uint32_t WINDOW_MS       = 100;    // RMS window
+const uint32_t SAMPLE_US       = 5000;   // 200 Hz accel sampling
+const uint32_t WINDOW_MS       = 200;    // RMS window
 const float    IDLE_THRESH_G   = 0.10f;  // RMS above this = bit is cutting
 const int      START_WINDOWS   = 2;      // windows above threshold to start a hole
-const int      END_WINDOWS     = 3;      // windows below threshold to end a hole
+const int      END_WINDOWS     = 2;      // windows below threshold to end a hole
 const uint32_t MIN_HOLE_MS     = 300;
 const int      BASELINE_HOLES  = 5;
 const float    WORN_RMS_X      = 1.35f;  // mean RMS vs baseline
@@ -298,12 +298,17 @@ void clearAlarm() {
 }
 
 void updateOutputs(uint32_t now) {
+  static int lastPhase = -1;
   if (alarmLatched) {
-    bool on = (now / 250) % 2;
-    setLed(on, false, false);
-    tone(PIN_BUZZER, on ? 2500 : 1800);
+    int on = (now / 250) % 2;
+    if (on != lastPhase) {               // only touch outputs when the phase flips
+      lastPhase = on;
+      setLed(on, false, false);
+      tone(PIN_BUZZER, on ? 2500 : 1800);
+    }
     return;
   }
+  lastPhase = -1;
   switch (lastGrade) {
     case G_LEARN: setLed(false, false, true); break;
     case G_OK:    setLed(false, true, false); break;
@@ -440,8 +445,12 @@ void loop() {
   uint32_t us = micros();
 
 #if SIM_MODE
-  simButtons();
-  simUpdate(now);
+  static uint32_t lastSimMs = 0;
+  if (now - lastSimMs >= 20) {           // 50 Hz is plenty, keeps Wokwi fast
+    lastSimMs = now;
+    simButtons();
+    simUpdate(now);
+  }
 #else
   static bool prevAck = true;
   bool ack = digitalRead(PIN_BTN_NORMAL);
@@ -477,5 +486,8 @@ void loop() {
     processWindow(rms, now);
   }
 
-  updateOutputs(now);
+  static uint32_t lastOutMs = 0;
+  if (now - lastOutMs >= 10) { lastOutMs = now; updateOutputs(now); }
+
+  delay(1);   // let the CPU idle; keeps the Wokwi simulation near real time
 }
