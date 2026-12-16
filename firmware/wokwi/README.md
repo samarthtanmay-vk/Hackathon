@@ -16,15 +16,14 @@ No extra libraries are needed (the MPU-6050 is read with plain `Wire`).
 | Part | Pin | Role |
 | --- | --- | --- |
 | MPU-6050 | SDA 4, SCL 5 | Vibration pod |
-| IR sensor input | GPIO1 | One pulse per spindle turn |
-| IR stand-in | GPIO9 → GPIO1 (violet wire) | Sim only: makes the IR pulses |
+| IR sensor input | GPIO1 (real board) | One pulse per spindle turn. In the sim a timer fakes the pulses and calls the same IR handler |
 | Potentiometer | GPIO0 | Sim only: spindle RPM, 300 to 3000 |
 | Relay module + red LED | GPIO3 | CNC Feed Hold (LED shows when it is engaged) |
 | RGB LED, common cathode | R 6, G 7, B 10 | Blue learning, green OK, yellow worn, flashing red broken |
 | Buzzer | GPIO2 | Two beeps when worn, siren when broken |
 | Button 1 NORMAL (green) | GPIO8 | Sharp bit. Also clears the alarm (new bit fitted) |
-| Button 2 WORN (yellow) | GPIO18 | Bit dulls a little more each hole |
-| Button 3 BROKEN (red) | GPIO19 | Bit snaps in the next hole |
+| Button 2 WORN (yellow) | GPIO9 | Bit dulls a little more each hole |
+| Button 3 BROKEN (red) | GPIO1 | Bit snaps in the next hole |
 
 Keyboard keys 1, 2 and 3 press the buttons too (click the circuit first).
 
@@ -46,4 +45,4 @@ On a break the relay trips at once (Feed Hold), the fake machine stops plunging,
 
 ## Moving to the real Glyph C3
 
-Set `#define SIM_MODE 0`. That turns off the synthetic vibration, the GPIO9 pulse generator and the WORN/BROKEN buttons, and makes button 1 the alarm ACK button. GPIO18/19 are USB on the real board, so they are only used in the sim. Check every pin against the Glyph C3 silkscreen and add the real I2S pins for the NAU8325 before flashing.
+Set `#define SIM_MODE 0`. That turns off the synthetic vibration, the fake IR pulses and the WORN/BROKEN buttons, puts the IR sensor interrupt back on GPIO1, and makes button 1 the alarm ACK button. (Wokwi does not drive GPIO18/19 as plain inputs on the C3, so the sim avoids them.) Check every pin against the Glyph C3 silkscreen and add the real I2S pins for the NAU8325 before flashing.

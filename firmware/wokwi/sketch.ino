@@ -22,7 +22,7 @@
  * SIM_MODE = 1 (Wokwi):
  *   - The Wokwi MPU-6050 only gives static values, so the firmware adds a
  *     synthetic drilling vibration on top of the real I2C reading.
- *   - GPIO9 generates the "IR sensor" pulses (wired to GPIO1 in the diagram).
+ *   - A timer makes the "IR sensor" pulses and calls the same IR handler.
  *     The potentiometer sets the spindle RPM, and cutting load slows it.
  *   - Buttons pick the bit scenario: NORMAL (1), WORN (2), BROKEN (3).
  *     NORMAL also means "new bit fitted": it clears a latched alarm.
@@ -49,9 +49,8 @@ const int PIN_LED_R     = 6;
 const int PIN_LED_G     = 7;
 const int PIN_LED_B     = 10;
 const int PIN_BTN_NORMAL = 8;  // SIM: NORMAL scenario. Real: ACK / reset.
-const int PIN_IR_SIM_OUT = 9;  // SIM: fake IR pulses, wired to PIN_IR
-const int PIN_BTN_WORN   = 18; // SIM only (USB D- on the real board)
-const int PIN_BTN_BROKEN = 19; // SIM only (USB D+ on the real board)
+const int PIN_BTN_WORN   = 9;  // SIM only (BOOT pin on the real board)
+const int PIN_BTN_BROKEN = 1;  // SIM only: IR pin is free because the sim fakes IR in software
 // I2S to NAU8325 (real board, not simulated): BCLK, LRCLK, DOUT pins TBD.
 
 // ---------------- Tuning ----------------
@@ -211,7 +210,7 @@ float randn() {  // rough gaussian, mean 0, sd 1
 
 void irTimerCb(void*) {
   irLevel = !irLevel;
-  digitalWrite(PIN_IR_SIM_OUT, irLevel);
+  if (irLevel) irIsr();               // one IR pulse per full period
 }
 
 void simSetRpm(float targetRpm) {
@@ -410,13 +409,14 @@ void setup() {
   pinMode(PIN_LED_R, OUTPUT); pinMode(PIN_LED_G, OUTPUT); pinMode(PIN_LED_B, OUTPUT);
   pinMode(PIN_BUZZER, OUTPUT);
   pinMode(PIN_BTN_NORMAL, INPUT_PULLUP);
+#if !SIM_MODE
   pinMode(PIN_IR, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PIN_IR), irIsr, FALLING);
+#endif
 
 #if SIM_MODE
   pinMode(PIN_BTN_WORN, INPUT_PULLUP);
   pinMode(PIN_BTN_BROKEN, INPUT_PULLUP);
-  pinMode(PIN_IR_SIM_OUT, OUTPUT);
   esp_timer_create_args_t args = {};
   args.callback = irTimerCb;
   args.name = "ir_sim";

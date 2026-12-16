@@ -28,16 +28,14 @@
     [ "pot1:GND", "esp:GND.1", "black", [] ],
     [ "pot1:SIG", "esp:0", "orange", [] ],
 
-    [ "esp:9", "esp:1", "violet", [] ],
-
     [ "bz1:1", "esp:GND.2", "black", [] ],
     [ "bz1:2", "esp:2", "purple", [] ],
 
     [ "btn1:1.r", "esp:8", "green", [] ],
     [ "btn1:2.r", "esp:GND.3", "black", [] ],
-    [ "btn2:1.r", "esp:18", "gold", [] ],
+    [ "btn2:1.r", "esp:9", "gold", [] ],
     [ "btn2:2.r", "esp:GND.4", "black", [] ],
-    [ "btn3:1.r", "esp:19", "red", [] ],
+    [ "btn3:1.r", "esp:1", "red", [] ],
     [ "btn3:2.r", "esp:GND.5", "black", [] ],
 
     [ "relay1:VCC", "esp:5V.1", "red", [] ],
