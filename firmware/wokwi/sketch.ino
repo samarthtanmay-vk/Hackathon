@@ -348,9 +348,6 @@ void finishHole(uint32_t now) {
   } else if (!base.ready()) {
     base.n++; base.sumRms += meanRms; base.sumPeak += hole.peakRms; base.sumDrop += drop;
     g = G_LEARN;
-    if (base.ready())
-      Serial.printf("Baseline learned: rms %.3f g, peak %.3f g, rpm drop %.1f%%\n",
-                    base.meanRms(), base.meanPeak(), base.meanDrop());
   } else if (hole.peakRms > BREAK_PEAK_X * base.meanPeak()) {
     g = G_BROKEN;
   } else if (wearX > WORN_RMS_X || drop > base.meanDrop() + WORN_DROP_PTS) {
@@ -362,6 +359,9 @@ void finishHole(uint32_t now) {
   Serial.printf("%4d | %6lu | %8.0f | %7.0f | %5.1f | %5.3f | %6.3f | %6.2f | %s\n",
                 holeCount, (unsigned long)dur, hole.rpmIdle, rpmCut, drop,
                 meanRms, hole.peakRms, wearX, gradeName(g));
+  if (g == G_LEARN && base.ready())
+    Serial.printf("Baseline learned: rms %.3f g, peak %.3f g, rpm drop %.1f%%\n",
+                  base.meanRms(), base.meanPeak(), base.meanDrop());
 
   if (g == G_BROKEN) {
     tripAlarm("broken bit");
