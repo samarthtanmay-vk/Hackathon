@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "author": "DrillSense team",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-mpu6050", "id": "imu1", "top": -140, "left": 190, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot1", "top": -150, "left": -230, "attrs": { "value": "512" } },
+    { "type": "wokwi-buzzer", "id": "bz1", "top": -40, "left": -250, "attrs": { "volume": "0.2" } },
+    { "type": "wokwi-pushbutton", "id": "btn1", "top": 110, "left": -260, "attrs": { "color": "green", "label": "1 NORMAL", "key": "1", "bounce": "0" } },
+    { "type": "wokwi-pushbutton", "id": "btn2", "top": 180, "left": -260, "attrs": { "color": "yellow", "label": "2 WORN", "key": "2", "bounce": "0" } },
+    { "type": "wokwi-pushbutton", "id": "btn3", "top": 250, "left": -260, "attrs": { "color": "red", "label": "3 BROKEN", "key": "3", "bounce": "0" } },
+    { "type": "wokwi-relay-module", "id": "relay1", "top": 30, "left": 200, "attrs": {} },
+    { "type": "wokwi-resistor", "id": "r1", "top": 40, "left": 360, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "ledHold", "top": 90, "left": 400, "attrs": { "color": "red", "label": "FEED HOLD" } },
+    { "type": "wokwi-rgb-led", "id": "rgb1", "top": 160, "left": 220, "attrs": { "common": "cathode" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "imu1:VCC", "esp:3V3.1", "red", [] ],
+    [ "imu1:GND", "esp:GND.10", "black", [] ],
+    [ "imu1:SDA", "esp:4", "green", [] ],
+    [ "imu1:SCL", "esp:5", "blue", [] ],
+
+    [ "pot1:VCC", "esp:3V3.2", "red", [] ],
+    [ "pot1:GND", "esp:GND.1", "black", [] ],
+    [ "pot1:SIG", "esp:0", "orange", [] ],
+
+    [ "esp:9", "esp:1", "violet", [] ],
+
+    [ "bz1:1", "esp:GND.2", "black", [] ],
+    [ "bz1:2", "esp:2", "purple", [] ],
+
+    [ "btn1:1.r", "esp:8", "green", [] ],
+    [ "btn1:2.r", "esp:GND.3", "black", [] ],
+    [ "btn2:1.r", "esp:18", "gold", [] ],
+    [ "btn2:2.r", "esp:GND.4", "black", [] ],
+    [ "btn3:1.r", "esp:19", "red", [] ],
+    [ "btn3:2.r", "esp:GND.5", "black", [] ],
+
+    [ "relay1:VCC", "esp:5V.1", "red", [] ],
+    [ "relay1:GND", "esp:GND.7", "black", [] ],
+    [ "relay1:IN", "esp:3", "orange", [] ],
+    [ "relay1:COM", "esp:5V.2", "red", [] ],
+    [ "relay1:NO", "r1:1", "orange", [] ],
+    [ "r1:2", "ledHold:A", "orange", [] ],
+    [ "ledHold:C", "esp:GND.9", "black", [] ],
+
+    [ "rgb1:R", "esp:6", "red", [] ],
+    [ "rgb1:G", "esp:7", "green", [] ],
+    [ "rgb1:B", "esp:10", "blue", [] ],
+    [ "rgb1:COM", "esp:GND.8", "black", [] ]
+  ],
+  "dependencies": {}
+}
