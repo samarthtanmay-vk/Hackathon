@@ -1,0 +1,39 @@
+# ---- KiCad ----
+*-backups/
+*.bak
+*.bck
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*-bak
+*~
+_autosave-*
+\#auto_saved_files#
+*.kicad_prl
+fp-info-cache
+*.lck
+~*.lck
+
+# Generated outputs (keep final gerbers in a zip under hardware/kicad/production if you want them tracked)
+gerbers/
+*.gbr
+*.drl
+
+# ---- Fusion 360 / SolidWorks ----
+*.f3d.bak
+~$*
+*.SLDPRT.bak
+*.SLDASM.bak
+
+# ---- Firmware builds ----
+build/
+.pio/
+*.o
+*.elf
+*.hex
+*.bin
+
+# ---- OS / editors ----
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
