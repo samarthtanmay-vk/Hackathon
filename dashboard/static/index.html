@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<title>DrillSense · Operator Dashboard</title>
+<meta name="claude:search" content="Operator dashboard for DrillSense, a drill-bit vibration monitor with camera inspection. Shows the machine state, the next operator action, live vibration charts, the camera orbit position and focus servo angle, tip inspection results, restart interlocks and a fault log. Dark industrial control-panel look; the demo runs a built-in simulator.">
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#0e1013; --surface-1:#191919; --surface-2:#20232a; --surface-3:#2a2e37; --line:#30343d;
+  --text-primary:#efefef; --text-secondary:#9c9c9c; --text-muted:#6f737b;
+  /* validated dark categorical slots (dataviz reference palette) */
+  --series-1:#338ced; --series-2:#e76624; --series-3:#00a888;
+  /* status palette: always paired with icon + label */
+  --good:#0aac23; --warning:#fbb315; --serious:#f18a59; --critical:#dc3c3d; --info:#338ced;
+  --radius:14px; --gap:14px;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--text-primary)}
+body{background:radial-gradient(1200px 600px at 10% -10%,rgba(51,140,237,.10),transparent 60%),
+  radial-gradient(900px 500px at 110% 10%,rgba(0,168,136,.07),transparent 60%),var(--bg);background-attachment:fixed}
+body{padding:0 0 env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted{color:var(--text-secondary)}
+.small{font-size:12px}
+
+/* ---------- header ---------- */
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:10px 18px;background:rgba(14,16,19,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.3px;font-size:17px}
+.brand svg{width:26px;height:26px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;
+  background:var(--surface-2);border:1px solid var(--line);white-space:nowrap}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.pill.good{color:var(--good)} .pill.warn{color:var(--warning)} .pill.crit{color:var(--critical)} .pill.info{color:var(--info)}
+.hdr-right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.iconbtn{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer;font-size:13px}
+.iconbtn[aria-pressed="true"]{border-color:var(--series-1);color:#fff;background:#183150}
+
+main{max-width:1440px;margin:0 auto;padding:16px;display:grid;gap:var(--gap)}
+
+/* ---------- hero: what matters NOW ---------- */
+.hero{transition:background .6s,box-shadow .6s;border-radius:18px;padding:20px 22px;background:var(--surface-1);border:1px solid var(--line);position:relative;overflow:hidden;
+  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:18px}
+.hero::before{content:"";position:absolute;inset:0 auto 0 0;width:8px;background:var(--hero-accent,var(--info))}
+.hero[data-tone="good"]{--hero-accent:var(--good)}
+.hero[data-tone="warn"]{--hero-accent:var(--warning)}
+.hero[data-tone="crit"]{--hero-accent:var(--critical);background:linear-gradient(90deg,rgba(220,60,61,.18),var(--surface-1) 55%);animation:alarm 1.6s ease-in-out infinite}
+@keyframes alarm{0%,100%{box-shadow:0 0 0 0 rgba(220,60,61,0)}50%{box-shadow:0 0 0 3px rgba(220,60,61,.55),0 0 38px rgba(220,60,61,.35)}}
+.hero[data-tone="good"]{background:linear-gradient(90deg,rgba(10,172,35,.10),var(--surface-1) 50%)}
+.hero[data-tone="info"]{--hero-accent:var(--info)}
+.hero .kicker{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:var(--text-secondary);display:flex;gap:8px;align-items:center}
+.hero h1{margin:6px 0 4px;font-size:clamp(26px,4vw,40px);line-height:1.1;letter-spacing:.2px}
+.hero .prompt{font-size:clamp(17px,2.2vw,22px);line-height:1.35;margin:6px 0 14px;max-width:60ch}
+.hero .reject{min-height:22px;color:var(--warning);font-size:14px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.btn{border:0;border-radius:12px;padding:13px 18px;font-weight:700;font-size:15px;cursor:pointer;background:var(--surface-3);
+  border:1px solid var(--line);min-height:48px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--series-1);border-color:var(--series-1);color:#fff}
+.btn.go{background:#0a7d1c;border-color:var(--good);color:#fff}
+.btn.danger{background:#7a1c1d;border-color:var(--critical);color:#fff}
+.btn.warn{background:#5c4508;border-color:var(--warning);color:#fff}
+.btn:focus-visible,.iconbtn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.note{font-size:12.5px;color:var(--text-secondary);margin-top:10px}
+.motorbox{border-radius:14px;background:var(--surface-2);border:1px solid var(--line);padding:14px 16px;display:grid;gap:10px;align-content:start}
+.motor{display:flex;align-items:center;gap:12px}
+.motor .big{font-size:28px;font-weight:800;letter-spacing:.5px}
+.motor svg{width:42px;height:42px}
+.motor.on .big{color:var(--good)} .motor.off .big{color:var(--text-primary)}
+.motor.on svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+.kv dt{color:var(--text-secondary)} .kv dd{margin:0;text-align:right}
+
+/* ---------- workflow track ---------- */
+.track{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;background:var(--surface-1);border:1px solid var(--line);
+  border-radius:var(--radius);padding:12px}
+.step{position:relative;padding:8px 6px 8px;border-radius:10px;text-align:center;font-size:12px;color:var(--text-muted);background:var(--surface-2)}
+.step b{display:block;font-size:11px;margin-bottom:2px;color:var(--text-muted)}
+.step.done{color:var(--text-secondary)} .step.done b{color:var(--good)}
+.step.now{color:#fff;background:#183150;outline:2px solid var(--series-1)}
+.step.now b{color:#9cc8ff}
+.step.now.alarm{background:#4a1415;outline-color:var(--critical)}
+
+/* ---------- cards ---------- */
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap)}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 40%),var(--surface-1);border:1px solid var(--line);border-radius:var(--radius);padding:16px;min-width:0;position:relative;transition:border-color .4s,box-shadow .4s,transform .25s}
+.card h2{margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px;letter-spacing:.2px}
+.card h2 .spacer{flex:1}
+.card.focus{border-color:var(--series-1);box-shadow:0 0 0 1px var(--series-1),0 8px 30px rgba(51,140,237,.15)}
+.card.focus::after{content:"NEEDED NOW";position:absolute;top:-9px;right:14px;font-size:10px;font-weight:800;letter-spacing:1px;
+  background:var(--series-1);color:#fff;padding:2px 8px;border-radius:6px}
+.c-vib{grid-column:span 8}.c-insp{grid-column:span 4}.c-cam{grid-column:span 4}.c-lock{grid-column:span 4}.c-health{grid-column:span 4}.c-log{grid-column:span 12}
+.c-sim{grid-column:span 12}
+@media (max-width:1100px){.c-vib,.c-insp{grid-column:span 12}.c-cam{grid-column:span 12}.c-lock,.c-health{grid-column:span 6}.c-log{grid-column:span 12}}
+@media (max-width:720px){
+  main{padding:10px}
+  .hero{grid-template-columns:1fr;padding:18px 16px 16px 20px}
+  .track{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .c-cam,.c-lock,.c-health,.c-log{grid-column:span 12}
+  .btn{flex:1 1 100%}
+  header{padding:8px 12px;gap:6px}
+  #clock,#linkPill,#cyclePill{display:none}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .iconbtn{padding:5px 8px;font-size:12px}
+}
+
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tile{background:var(--surface-2);border-radius:10px;padding:9px 11px;transition:background .4s}
+.tile.bump{background:#22314a}
+.tile .l{font-size:11px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.6px}
+.tile .v{font-size:21px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.tile .u{font-size:12px;color:var(--text-secondary);font-weight:500;margin-left:3px}
+.chartwrap{position:relative;background:var(--surface-2);border-radius:10px;padding:8px 8px 4px;margin-top:8px}
+.chartwrap .ct{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text-secondary);padding:0 4px 4px}
+.legend{display:flex;gap:12px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+canvas{display:block;width:100%;height:190px}
+canvas.wave{height:120px}
+.tip{position:absolute;pointer-events:none;background:#0b0c0e;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;
+  white-space:nowrap;display:none;z-index:5}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid currentColor}
+.chip.good{color:var(--good)}.chip.warn{color:var(--warning)}.chip.serious{color:var(--serious)}.chip.crit{color:var(--critical)}.chip.info{color:var(--info)}.chip.mute{color:var(--text-secondary)}
+
+/* inspection */
+.imgbox{aspect-ratio:4/3;background:#0b0c0e;border-radius:10px;display:grid;place-items:center;overflow:hidden;position:relative;border:1px solid var(--line)}
+.imgbox img{width:100%;height:100%;object-fit:contain}
+.imgbox .ph{color:var(--text-muted);font-size:13px;text-align:center;padding:20px}
+.imgbox .badge{position:absolute;left:8px;top:8px}
+.classes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 8px}
+.cls{border-radius:10px;padding:9px 4px;text-align:center;font-size:11.5px;font-weight:700;background:var(--surface-2);color:var(--text-muted);
+  border:2px solid transparent;letter-spacing:.3px}
+.cls .ic{display:block;font-size:18px;margin-bottom:2px}
+.cls.on.good{border-color:var(--good);color:var(--good);background:rgba(10,172,35,.12)}
+.cls.on.warn{border-color:var(--warning);color:var(--warning);background:rgba(251,179,21,.12)}
+.cls.on.crit{border-color:var(--critical);color:#ff8b8c;background:rgba(220,60,61,.14)}
+.unknown{display:none;margin:4px 0 8px;padding:8px 10px;border-radius:10px;border:1px dashed var(--warning);color:var(--warning);font-size:13px}
+.unknown.show{display:block}
+.labelrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.labelrow .btn{padding:8px 10px;min-height:38px;font-size:13px;flex:1 1 auto}
+
+/* stage: 3D rig + live camera */
+.stage{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:var(--gap)}
+.rig3d{position:relative;height:clamp(300px,42vw,470px);border-radius:12px;overflow:hidden;background:#0b0d11;cursor:grab;touch-action:none}
+.rig3d:active{cursor:grabbing}
+.rig3d canvas,.livebox canvas{display:block;width:100%!important;height:100%!important}
+.hud{position:absolute;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.hud.tl{left:10px;top:10px}.hud.br{right:10px;bottom:10px}.hud.bl{left:10px;bottom:10px}.hud.tr{right:10px;top:10px}
+.hud .chip{background:rgba(11,13,17,.72);backdrop-filter:blur(4px)}
+.hint{font-size:11.5px;color:var(--text-muted);margin-top:8px}
+.livebox{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#06070a;border:1px solid var(--line)}
+.livebox img{width:100%;height:100%;object-fit:cover;display:block}
+.livebox .scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
+.livebox .vign{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 60px rgba(0,0,0,.7)}
+.livebox .cross{position:absolute;left:50%;top:50%;width:46px;height:46px;transform:translate(-50%,-50%);border:1.5px solid rgba(255,255,255,.55);border-radius:50%;pointer-events:none}
+.livebox .cross::before,.livebox .cross::after{content:"";position:absolute;background:rgba(255,255,255,.55)}
+.livebox .cross::before{left:50%;top:-10px;bottom:-10px;width:1.5px}.livebox .cross::after{top:50%;left:-10px;right:-10px;height:1.5px}
+.livebox .off{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--text-muted);font-size:13px;padding:20px}
+.rec{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--critical);animation:blink 1.2s steps(2) infinite}
+@keyframes blink{50%{opacity:.15}}
+.livestats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+@media (max-width:1100px){.stage{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){.hero[data-tone="crit"]{animation:none}.rec{animation:none}}
+
+/* camera position */
+.rig{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;align-items:center}
+@media (max-width:1100px) and (min-width:721px){.rig{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.rig svg{width:100%;height:auto;display:block}
+.rigbox{background:var(--surface-2);border-radius:10px;padding:6px;position:relative}
+.rigbox .off{position:absolute;inset:auto 8px 8px 8px;font-size:11.5px;color:var(--warning);text-align:center}
+.readout{display:grid;gap:6px}
+.readout .r{background:var(--surface-2);border-radius:10px;padding:8px 10px}
+.readout .l{font-size:11px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.6px}
+.readout .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.readout .v small{font-size:12px;color:var(--text-secondary);font-weight:500;margin-left:4px}
+
+/* interlocks */
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.checks li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:14px}
+.checks .st{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:900;flex:none}
+.checks .ok .st{background:var(--good);color:#04140a}
+.checks .no .st{background:var(--surface-3);color:var(--text-secondary);border:1px solid var(--line)}
+.checks .wait .st{background:var(--warning);color:#241a00}
+.checks .why{margin-left:auto;font-size:12px;color:var(--text-secondary);text-align:right}
+
+/* health */
+.hl{display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:13.5px}
+.hl .k{color:var(--text-secondary)}
+.hl .v{text-align:right}
+
+/* log */
+.logtools{display:flex;gap:6px;margin-bottom:8px}
+.log{max-height:330px;overflow:auto;font-size:12.5px;border-radius:10px;background:var(--surface-2)}
+.log table{width:100%;border-collapse:collapse}
+.log td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.log td.t{color:var(--text-secondary);white-space:nowrap}
+.log tr.fault td{background:rgba(220,60,61,.10)}
+.log tr.fault td.k{color:#ff8b8c;font-weight:700}
+.log tr.ann td.k{color:var(--warning)}
+
+/* sim */
+.simrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.simrow select{background:var(--surface-2);color:var(--text-primary);border:1px solid var(--line);border-radius:10px;padding:10px}
+.banner{display:none;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600}
+.banner.show{display:block}
+.banner.sim{background:rgba(251,179,21,.12);border:1px solid var(--warning);color:var(--warning)}
+.banner.down{background:rgba(220,60,61,.14);border:1px solid var(--critical);color:#ff9a9b}
+.banner.dry{background:rgba(51,140,237,.12);border:1px solid var(--series-1);color:#9cc8ff}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0b0c0e;border:1px solid var(--line);
+  padding:10px 16px;border-radius:12px;font-size:14px;z-index:50;display:none;max-width:92vw}
+.overlay{position:fixed;inset:0;background:rgba(120,10,10,.55);display:none;place-items:center;z-index:40;backdrop-filter:blur(2px)}
+.overlay.show{display:grid}
+.overlay .box{background:#1b0d0d;border:2px solid var(--critical);border-radius:18px;padding:26px 28px;max-width:520px;text-align:center}
+.overlay h3{margin:0 0 6px;font-size:34px;color:#ff8b8c;letter-spacing:1px}
+@media (max-width:720px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{font-size:12.5px;padding:8px 12px}}
+@media (prefers-reduced-motion:reduce){.motor.on svg{animation:none}}
+
+/* ---------- theme: light ---------- */
+:root{--hdr-bg:rgba(14,16,19,.9);--grid:#2c3038;--tipbg:#0b0c0e;--now-bg:#183150;--now-fg:#ffffff;--bump:#22314a;--img-bg:#0b0c0e}
+:root[data-theme="light"]{
+  color-scheme: light;
+  --bg:#eef1f5; --surface-1:#ffffff; --surface-2:#f1f3f6; --surface-3:#e3e7ed; --line:#d6dbe2;
+  --text-primary:#15181d; --text-secondary:#5a606a; --text-muted:#858b95;
+  --series-1:#257de0; --series-2:#f47230; --series-3:#00b894; --info:#257de0;
+  --hdr-bg:rgba(255,255,255,.88); --grid:#e2e6ec; --tipbg:#ffffff; --now-bg:#dcebfd; --now-fg:#0f2f57; --bump:#dcebfd; --img-bg:#e9edf2;
+}
+:root[data-theme="light"] body{background:radial-gradient(1200px 600px at 10% -10%,rgba(37,125,224,.10),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgba(0,184,148,.08),transparent 60%),var(--bg)}
+header{background:var(--hdr-bg)!important}
+.iconbtn[aria-pressed="true"]{background:var(--now-bg)!important;color:var(--now-fg)!important}
+.step.now{background:var(--now-bg)!important;color:var(--now-fg)!important}
+.tile.bump{background:var(--bump)!important}
+.tip{background:var(--tipbg)!important}
+.imgbox{background:var(--img-bg)!important}
+:root[data-theme="light"] .card{background:var(--surface-1);box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.04)}
+:root[data-theme="light"] .step.now b{color:var(--now-fg)}
+:root[data-theme="light"] .step.now.alarm{background:#fde3e3!important;color:#7a1214!important}
+:root[data-theme="light"] .hero[data-tone="crit"]{background:linear-gradient(90deg,rgba(220,60,61,.12),var(--surface-1) 55%)}
+:root[data-theme="light"] .hero[data-tone="good"]{background:linear-gradient(90deg,rgba(10,172,35,.09),var(--surface-1) 50%)}
+:root[data-theme="light"] .banner.dry{color:#1b4f8f} :root[data-theme="light"] .banner.sim{color:#7a5300} :root[data-theme="light"] .banner.down{color:#8f1d1e}
+:root[data-theme="light"] .chip.warn,:root[data-theme="light"] .pill.warn{color:#9a6a00} :root[data-theme="light"] .chip.good,:root[data-theme="light"] .pill.good{color:#087a1a}
+:root[data-theme="light"] .cls.on.warn{color:#9a6a00} :root[data-theme="light"] .cls.on.crit{color:#b3292a} :root[data-theme="light"] .cls.on.good{color:#087a1a}
+:root[data-theme="light"] .hud .chip{background:rgba(255,255,255,.8)}
+:root[data-theme="light"] .rig3d{background:#e8edf3}
+:root[data-theme="light"] svg [stroke="#30343d"]{stroke:var(--surface-3)}
+:root[data-theme="light"] svg [fill="#9c9c9c"]{fill:var(--text-secondary)}
+:root[data-theme="light"] svg [fill="#20232a"]{fill:var(--surface-2)}
+:root[data-theme="light"] svg [fill="#efefef"],:root[data-theme="light"] .logo-bit{fill:var(--text-primary)}
+:root[data-theme="light"] svg [stroke="#efefef"]{stroke:var(--text-primary)}
+:root[data-theme="light"] .toast{background:#15181d;color:#fff}
+:root[data-theme="light"] .log tr.fault td.k{color:#b3292a}
+*{transition-property:background-color,border-color,color;transition-duration:.25s}
+canvas,svg *,.rig3d *{transition:none}
+
+/* ---------- title band ---------- */
+.titleband{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:18px;align-items:center;padding:22px 24px;border-radius:18px;
+  background:linear-gradient(120deg,rgba(51,140,237,.16),rgba(0,168,136,.08) 55%,transparent),var(--surface-1);border:1px solid var(--line);position:relative;overflow:hidden}
+.titleband::after{content:"";position:absolute;right:-60px;top:-60px;width:260px;height:260px;border-radius:50%;
+  background:radial-gradient(circle,rgba(51,140,237,.22),transparent 65%);pointer-events:none}
+.eyebrow{display:inline-block;font-size:12.5px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--series-1);
+  background:rgba(51,140,237,.12);border:1px solid rgba(51,140,237,.35);padding:4px 10px;border-radius:999px}
+.ptitle{margin:8px 0 4px;font-size:clamp(44px,7.5vw,84px);line-height:.95;font-weight:900;letter-spacing:-1.5px}
+.ptitle span{background:linear-gradient(90deg,var(--series-1),var(--series-3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tagline{font-size:clamp(15px,1.7vw,18px);color:var(--text-secondary);max-width:58ch}
+.host{margin-top:8px;font-size:14px}
+.rigmodel{background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.rigmodel .l{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--text-secondary)}
+.rigmodel .v{font-size:20px;font-weight:800;margin:2px 0 4px}
+.rigmodel .parts{font-size:12.5px;color:var(--text-secondary);line-height:1.45}
+.syscheck{margin-top:10px}
+.syscheck summary{list-style:none;display:flex;gap:10px;align-items:center;cursor:pointer;flex-wrap:wrap}
+.syscheck summary::-webkit-details-marker{display:none}
+.syscheck .checks{margin-top:10px}
+.checks li.appear{animation:pop .35s ease-out both}
+@keyframes pop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ---------- stop ---------- */
+.stopbtn{border:0;border-radius:10px;padding:8px 16px;font-weight:900;letter-spacing:.8px;cursor:pointer;background:var(--critical);color:#fff;
+  box-shadow:0 0 0 0 rgba(220,60,61,.6);min-height:38px}
+.stopbtn.live{animation:stoppulse 1.4s ease-in-out infinite}
+.stopbtn:disabled{background:var(--surface-3);color:var(--text-muted);cursor:not-allowed;box-shadow:none;animation:none}
+@keyframes stoppulse{50%{box-shadow:0 0 0 6px rgba(220,60,61,.0),0 0 18px rgba(220,60,61,.55)}}
+.mstop{display:none}
+@media (max-width:720px){
+  .mstop{display:block;position:fixed;left:0;right:0;bottom:0;z-index:30;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:var(--hdr-bg);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+  .stopbtn.big{width:100%;min-height:58px;font-size:19px;border-radius:14px}
+  body{padding-bottom:90px}
+  #stopBtn,#voiceBtn,#notifBtn,#srcPill{display:none}
+  .titleband{grid-template-columns:1fr;padding:18px 16px}
+  .ptitle{font-size:52px}
+}
+@media (prefers-reduced-motion:reduce){.stopbtn.live{animation:none}.checks li.appear{animation:none}}
+
+/* ---------- more details + footer ---------- */
+.more>summary{list-style:none;cursor:pointer;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:14px 18px;border-radius:var(--radius);
+  background:var(--surface-1);border:1px solid var(--line);font-weight:800}
+.more>summary::-webkit-details-marker{display:none}
+.more>summary>span:first-child::before{content:"▸ ";display:inline-block;transition:transform .2s}
+.more[open]>summary>span:first-child::before{content:"▾ "}
+.c-lock{grid-column:span 4}.c-insp{grid-column:span 4}.grid>.c-sim{grid-column:span 8}
+#chartRms{height:250px}
+@media (max-width:1100px){.c-lock,.grid>.c-sim{grid-column:span 12}#chartRms{height:190px}}
+.foot{text-align:center;font-size:12.5px;color:var(--text-muted);padding:10px 0 4px}
+.overlay .box.plain{background:var(--surface-1);border-color:var(--series-1)}
+.overlay .box.plain h3{color:var(--text-primary);font-size:24px}
+.big-url{font-size:20px;font-weight:800;color:var(--series-1);word-break:break-all;background:var(--surface-2);padding:10px;border-radius:10px}
+#phoneBox{background:rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="#338ced" stroke-width="2.5"/><path class="logo-bit" d="M16 5 L20 16 L16 27 L12 16 Z" fill="#efefef"/></svg>
+    <span>DrillSense</span>
+  </div>
+  <a href="#hero" id="hdrState" class="pill" style="text-decoration:none"><span class="dot"></span><span>–</span></a>
+  <span id="srcPill" class="pill warn"><span class="dot"></span><span>connecting…</span></span>
+  <div class="hdr-right">
+    <button class="stopbtn" id="stopBtn" title="Stops the drill motor. The dashboard can never start it.">■ STOP</button>
+    <button class="iconbtn" id="themeBtn" aria-label="Switch light or dark mode" title="Light / dark mode">☀️ Light</button>
+    <button class="iconbtn" id="voiceBtn" aria-pressed="false" title="Speak announcements on this device">🔈 Voice off</button>
+    <button class="iconbtn" id="notifBtn" aria-pressed="false" title="Pop-up alerts on this device">🔔 Alerts off</button>
+    <button class="iconbtn" id="phoneBtn" title="Open this dashboard on a phone">📱 Phone</button>
+    <span class="small muted mono" id="clock"></span>
+  </div>
+</header>
+
+<main>
+  <!-- ===================== TITLE ===================== -->
+  <section class="titleband">
+    <div class="tb-main">
+      <div class="eyebrow">Team 49 · Hardware Hackathon 4.0</div>
+      <h1 class="ptitle">Drill<span>Sense</span></h1>
+      <div class="tagline">Smart drill-bit monitor: stops the drill on abnormal vibration, then inspects the tip with a camera.</div>
+      <div class="host">Conducted by <b>Kumaraguru College of Technology, Coimbatore</b></div>
+    </div>
+    <div class="tb-side">
+      <div class="rigmodel">
+        <div class="l">Rig model</div>
+        <div class="v">DrillSense rig v2.1</div>
+        <div class="parts">GLYPH C3 controller · MPU6050 vibration sensor · BO-motor drill · ESP32-CAM on a 28BYJ-48 orbit ring</div>
+      </div>
+      <details class="syscheck" id="sysCheck">
+        <summary><span class="chip mute" id="sysChip">● System check…</span><span class="small muted">tap to see the list</span></summary>
+        <ul class="checks" id="sysList"></ul>
+      </details>
+    </div>
+  </section>
+
+  <div class="banner sim" id="simBanner">SIMULATED DATA: nothing here comes from the real rig. Use the simulator controls at the bottom.</div>
+  <div class="banner down" id="downBanner">No data from the controller. The state below may be stale. The motor is controlled by the board, not by this page.</div>
+  <div class="banner dry" id="dryBanner">Dry run: the relay output is off in firmware, so "Motor ON" means the logic would drive it.</div>
+
+  <!-- ===================== NOW ===================== -->
+  <section class="hero" id="hero" data-tone="info" aria-live="polite">
+    <div>
+      <div class="kicker"><span id="stateIcon">●</span><span id="stateName">STATE</span><span class="mono" id="stateFor"></span><span class="mono" id="cyclePill">cycle –</span></div>
+      <h1 id="headline">Connecting…</h1>
+      <div class="prompt" id="prompt">Waiting for the controller.</div>
+      <div class="actions" id="actions"></div>
+      <div class="reject" id="reject"></div>
+      <div class="note">The dashboard can stop the motor but can never start it. Starting always needs the physical button.</div>
+    </div>
+    <div class="motorbox">
+      <div class="motor off" id="motor">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="3" opacity=".5"/><path d="M24 6 L28 24 L24 42 L20 24Z" fill="currentColor"/></svg>
+        <div><div class="small muted">MOTOR</div><div class="big" id="motorTxt">OFF</div></div>
+      </div>
+      <dl class="kv">
+        <dt>Vibration</dt><dd id="vibTxt">–</dd>
+        <dt>Bit condition</dt><dd id="labelTxt">–</dd>
+        <dt>Last fault</dt><dd id="faultTxt">–</dd>
+      </dl>
+      <dl class="kv" hidden><dt>Relay</dt><dd id="relayTxt">–</dd><dt>Stop confirmed</dt><dd id="stopTxt">–</dd><dt>Link</dt><dd><span id="linkPill" class="pill"><span class="dot"></span><span>link</span></span></dd></dl>
+    </div>
+  </section>
+
+  <nav class="track" id="track" aria-label="Workflow"></nav>
+
+  <section class="stage">
+    <div class="card" id="card3d">
+      <h2>Rig model · live 3D <span class="spacer"></span><span class="small muted">moves with live data</span></h2>
+      <div class="rig3d" id="rig3d">
+        <div class="hud tl"><span class="chip info" id="h3State">–</span><span class="chip mute" id="h3Motor">motor –</span></div>
+        <div class="hud br"><span class="chip mute" id="h3Arm">arm –</span><span class="chip mute" id="h3Vib">vib –</span></div>
+        <div class="off" id="rigOff" hidden style="position:absolute;inset:0;display:grid;place-items:center;color:var(--text-muted)">3D view unavailable in this browser (WebGL off).</div>
+      </div>
+      <div class="hint">Drag to rotate · scroll or pinch to zoom · double-click to reset.</div>
+    </div>
+    <div class="card" id="cardLive">
+      <h2>Camera live <span id="liveChip" class="chip mute">–</span><span class="spacer"></span><span class="small muted mono" id="liveFps"></span></h2>
+      <div class="livebox" id="livebox">
+        <img id="liveImg" alt="Live ESP32-CAM video" hidden>
+        <div id="liveSim" style="position:absolute;inset:0" hidden></div>
+        <div class="scan"></div><div class="vign"></div><div class="cross"></div>
+        <div class="hud tl"><span class="chip crit"><span class="rec"></span> <span id="liveTag">LIVE</span></span></div>
+        <div class="hud tr"><span class="chip mute mono" id="liveClock">–</span></div>
+        <div class="hud bl"><span class="chip mute mono" id="liveAngle">orbit –</span><span class="chip mute mono" id="liveFocus">focus –</span></div>
+        <div class="off" id="liveOff" hidden>Live view offline.<br>Put the ESP32-CAM on Wi-Fi and start the server with <span class="mono">--cam-url http://&lt;cam-ip&gt;</span>.</div>
+      </div>
+      <div class="livestats" hidden>
+        <span id="livePhase"></span><span id="liveImgId"></span><span id="liveQual"></span>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <!-- ===================== VIBRATION ===================== -->
+    <section class="card c-vib" id="cardVib">
+      <h2>Vibration <span id="vibChip" class="chip mute">–</span><span class="spacer"></span>
+        <span class="small muted" id="baselineTxt">baseline –</span></h2>
+      <div class="tiles">
+        <div class="tile"><div class="l">RMS</div><div class="v"><span id="kRms">–</span><span class="u">g</span></div></div>
+        <div class="tile"><div class="l">Peak</div><div class="v"><span id="kPeak">–</span><span class="u">g</span></div></div>
+        <div class="tile"><div class="l">Anomaly score</div><div class="v"><span id="kZ">–</span><span class="u" id="kZf"></span></div></div>
+        <div class="tile"><div class="l">Main frequency</div><div class="v"><span id="kDom">–</span><span class="u">Hz</span></div></div>
+      </div>
+      <div class="chartwrap">
+        <div class="ct"><b>Vibration level</b><span class="legend"><span><i style="background:var(--series-1)"></i>RMS (g)</span><span><i style="background:var(--series-2)"></i>Peak (g)</span></span></div>
+        <canvas id="chartRms" aria-label="RMS and peak vibration over time"></canvas>
+        <div class="tip" id="tipRms"></div>
+      </div>
+    </section>
+
+    <!-- ===================== INSPECTION ===================== -->
+    <section class="card c-insp" id="cardInsp">
+      <h2>Tip inspection <span class="spacer"></span><button class="iconbtn" id="btnImg">↻ Image</button></h2>
+      <div class="imgbox" id="imgbox"><div class="ph" id="imgPh">No inspection image yet.</div>
+        <img id="img" alt="Latest drill tip inspection image" hidden><span class="badge chip mute" id="imgBadge" hidden></span></div>
+      <div class="classes" id="classes">
+        <div class="cls good" data-l="NORMAL"><span class="ic">✔</span>NORMAL</div>
+        <div class="cls warn" data-l="WORN_OUT"><span class="ic">◐</span>WORN OUT</div>
+        <div class="cls crit" data-l="BROKEN"><span class="ic">✖</span>BROKEN</div>
+        <div class="cls crit" data-l="NO_BIT"><span class="ic">○</span>NO BIT</div>
+      </div>
+      <div class="unknown" id="unknownBox">⚠ UNKNOWN / LOW CONFIDENCE: never treated as normal. Retry, or label it yourself from the image.</div>
+      <div id="labelBlock" hidden>
+        <div class="small muted" style="margin-top:10px">Your decision from the image:</div>
+        <div class="labelrow">
+          <button class="btn go" data-label="NORMAL">Normal</button>
+          <button class="btn warn" data-label="WORN_OUT">Worn out</button>
+          <button class="btn danger" data-label="BROKEN">Broken</button>
+          <button class="btn danger" data-label="NO_BIT">No bit</button>
+        </div>
+      </div>
+      <dl class="kv" style="margin-top:8px">
+        <dt>Replacement verified</dt><dd id="verTxt">–</dd>
+      </dl>
+    </section>
+
+    <!-- ===================== INTERLOCKS ===================== -->
+    <section class="card c-lock" id="cardLock">
+      <h2>Before restart</h2>
+      <ul class="checks" id="checks"></ul>
+      <div class="note">All must be green. Then confirm here and press the physical button within 30 s.</div>
+    </section>
+
+    <!-- ===================== SIMULATOR ===================== -->
+    <section class="card c-sim" id="cardSim" hidden>
+      <h2>Simulator controls <span class="chip warn">SIMULATED</span></h2>
+      <div class="simrow">
+        <button class="btn primary" data-sim="sim_button_short">Press physical button (short)</button>
+        <button class="btn" data-sim="sim_button_long">Hold button 2 s (long)</button>
+        <button class="btn danger" data-sim="sim_fault">Inject vibration fault</button>
+        <label class="small muted">Next camera result
+          <select id="simOutcome">
+            <option>WORN_OUT</option><option>BROKEN</option><option>NO_BIT</option><option>NORMAL</option><option>UNKNOWN</option><option>FAILED</option>
+          </select></label>
+        <button class="btn" data-sim="sim_sensor_fail">Sensor fails</button>
+        <button class="btn" data-sim="sim_sensor_ok">Sensor recovers</button>
+        <button class="btn" data-sim="sim_camera_link">Toggle camera link</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================== MORE DETAILS (folded) ===================== -->
+  <details class="more" id="moreDetails">
+    <summary><span>More details</span><span class="small muted">vibration analysis, camera angles, hardware health, event history, calibration</span></summary>
+    <div class="grid" style="margin-top:var(--gap)">
+      <section class="card c-vib" id="cardVibMore">
+        <h2>Vibration analysis</h2>
+        <div class="tiles">
+          <div class="tile"><div class="l">Peak-peak</div><div class="v"><span id="kP2p">–</span><span class="u">g</span></div></div>
+          <div class="tile"><div class="l">Crest</div><div class="v" id="kCrest">–</div></div>
+          <div class="tile"><div class="l">Kurtosis</div><div class="v" id="kKurt">–</div></div>
+          <div class="tile"><div class="l">Sample rate</div><div class="v"><span id="kFs">–</span><span class="u">Hz</span></div></div>
+        </div>
+        <div class="chartwrap">
+          <div class="ct"><b>Anomaly score (max |z| vs healthy baseline)</b><span class="legend"><span><i style="background:var(--series-3)"></i>|z|</span><span><i style="background:var(--critical)"></i>trip line</span></span></div>
+          <canvas id="chartZ" style="height:120px" aria-label="Anomaly z-score over time"></canvas>
+          <div class="tip" id="tipZ"></div>
+        </div>
+        <div class="chartwrap">
+          <div class="ct"><b>Raw acceleration (last ~0.5 s)</b></div>
+          <canvas id="chartWave" class="wave" aria-label="Raw acceleration waveform"></canvas>
+        </div>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn" id="btnLearn" title="The next drilling cycles are recorded as healthy">Learn baseline from next healthy cycle</button>
+          <button class="btn" id="btnCancelLearn">Cancel learning</button>
+        </div>
+        <div class="note">Thresholds are compared with a baseline you record on healthy cycles. They are not validated limits.</div>
+      </section>
+
+      <section class="card c-insp" id="cardInspMore">
+        <h2>Inspection details</h2>
+        <dl class="kv">
+          <dt>Confidence</dt><dd id="confTxt">–</dd>
+          <dt>Decided by</dt><dd id="srcTxt">–</dd>
+          <dt>Image quality</dt><dd id="qualTxt">–</dd>
+          <dt>Attempt</dt><dd id="attTxt">–</dd>
+        </dl>
+        <div class="note">Calibrate: with a known-good tip in place save a "good" reference, then remove the tip and save an "empty" reference.</div>
+        <div class="labelrow"><button class="btn" data-ref="good">Save good reference</button><button class="btn" data-ref="empty">Save empty reference</button><button class="btn" data-ref="clear">Clear</button><button class="btn" id="btnPreview">Live preview</button></div>
+      </section>
+
+      <!-- ===================== CAMERA POSITION ===================== -->
+      <section class="card c-cam" id="cardCam">
+        <h2>Camera angles <span id="motionChip" class="chip mute">–</span><span class="spacer"></span><span class="small muted" id="simSpeed"></span></h2>
+        <div class="rig">
+          <div class="rigbox">
+            <svg id="rigSvg" viewBox="-130 -130 260 260" role="img" aria-label="Top view of the orbit ring with the camera position">
+              <circle r="104" fill="none" stroke="#30343d" stroke-width="14"/>
+              <path id="sweepArc" d="M 0 -104 A 104 104 0 0 1 0 104" fill="none" stroke="#338ced" stroke-opacity=".25" stroke-width="14"/>
+              <g font-size="9" fill="#9c9c9c" font-family="ui-monospace,monospace" text-anchor="middle">
+                <text x="0" y="-117">+90° park</text><text x="122" y="3">0°</text><text x="0" y="124">−90°</text>
+              </g>
+              <g id="tickMarks"></g>
+              <line id="targetLine" x1="0" y1="0" x2="0" y2="-104" stroke="#fbb315" stroke-dasharray="3 4" stroke-width="1.5"/>
+              <circle id="targetDot" r="5" fill="none" stroke="#fbb315" stroke-width="2"/>
+              <path id="fov" fill="#338ced" fill-opacity=".14"/>
+              <circle r="16" fill="#20232a" stroke="#6f737b"/>
+              <polygon points="0,-9 4,0 0,9 -4,0" fill="#efefef"/>
+              <g id="camGlyph"><rect x="-11" y="-8" width="22" height="16" rx="3" fill="#338ced" stroke="#191919" stroke-width="2"/><circle cx="-11" cy="0" r="4" fill="#efefef"/></g>
+            </svg>
+            <div class="off" id="motionOff" hidden>Motion disabled in firmware: the camera is fixed.</div>
+          </div>
+          <div class="readout">
+            <div class="r"><div class="l">Orbit angle</div><div class="v"><span id="orbitDeg">–</span><small>→ <span id="targetDeg">–</span></small></div></div>
+            <div class="r"><div class="l">Focus servo</div>
+              <svg viewBox="-68 -56 136 66" style="width:100%;max-width:200px;display:block">
+                <path d="M -48 0 A 48 48 0 0 1 48 0" fill="none" stroke="#30343d" stroke-width="8"/>
+                <path id="focusSweep" fill="none" stroke="#338ced" stroke-opacity=".35" stroke-width="8"/>
+                <line id="servoHorn" x1="0" y1="0" x2="0" y2="-42" stroke="#efefef" stroke-width="4" stroke-linecap="round"/>
+                <circle r="6" fill="#20232a" stroke="#9c9c9c"/>
+              </svg>
+              <div class="v" style="margin-top:-4px"><span id="focusDeg">–</span></div></div>
+            <div class="r"><div class="l">Camera</div><div style="font-size:14px;font-weight:700" id="camWhere">–</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== HEALTH ===================== -->
+      <section class="card c-health" id="cardHealth">
+        <h2>Hardware health</h2>
+        <div class="hl" id="health"></div>
+      </section>
+
+      <!-- ===================== LOG ===================== -->
+      <section class="card c-log" id="cardLog">
+        <h2>Event history</h2>
+        <div class="logtools">
+          <button class="iconbtn" data-filter="faults" aria-pressed="true">Faults &amp; results</button>
+          <button class="iconbtn" data-filter="all" aria-pressed="false">Everything</button>
+        </div>
+        <div class="log"><table><tbody id="logBody"></tbody></table></div>
+      </section>
+    </div>
+  </details>
+
+  <footer class="foot">DrillSense · Team 49 · Hardware Hackathon 4.0 · Kumaraguru College of Technology, Coimbatore</footer>
+</main>
+
+<div class="mstop" id="mstop"><button class="stopbtn big" id="stopBtnM">■ STOP MOTOR</button></div>
+
+<div class="overlay" id="phoneBox" role="dialog" aria-labelledby="phTitle">
+  <div class="box plain"><h3 id="phTitle">Open on your phone</h3>
+    <p>Connect the phone to the same Wi-Fi (or the laptop's hotspot), then open:</p>
+    <p class="mono big-url" id="phoneUrl">–</p>
+    <p class="small muted">The STOP button stays pinned at the bottom of the phone screen.</p>
+    <button class="btn primary" id="phClose">Done</button></div>
+</div>
+
+<div class="overlay" id="overlay" role="alertdialog" aria-labelledby="ovTitle">
+  <div class="box"><h3 id="ovTitle">DRILLING STOP</h3><p id="ovText" style="font-size:17px"></p>
+    <button class="btn primary" id="ovClose">Got it</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!--THREE_JS-->
+<!--RIG3D_JS-->
+<!--STANDALONE_SIM-->
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const ask = (q) => { if (window.DSStandalone) return true; try { return confirm(q); } catch(e) { return true; } };  // sandboxed demo pages block confirm()
+const S = { tel:{}, feats:[], events:[], wave:[], source:"none", link:false, filter:"faults",
+            voice: (() => { try { return localStorage.getItem("ds_voice")==="1"; } catch(e) { return false; } })(), notif:false, lastImageId:-1, lastAnnounce:0 };
+
+// ---------- state metadata ----------
+const STATES = {
+  BOOT:{t:"Starting up", tone:"info", step:0}, SELF_TEST:{t:"Self-test", tone:"info", step:0},
+  IDLE:{t:"Ready to drill", tone:"good", step:0}, RUNNING:{t:"Drilling", tone:"good", step:1},
+  SPINDOWN:{t:"DRILLING STOPPED", tone:"crit", step:2}, AWAIT_ARM_UP:{t:"Lift the arm to the camera", tone:"warn", step:3},
+  INSPECTING:{t:"Inspecting drill tip", tone:"info", step:4}, RESULT_REVIEW:{t:"Review inspection", tone:"warn", step:4},
+  AWAIT_REPLACEMENT:{t:"CHANGE THE DRILL TIP", tone:"crit", step:5}, VERIFYING:{t:"Verifying new tip", tone:"info", step:6},
+  RETURN_HOME:{t:"Camera returning home", tone:"info", step:7}, AWAIT_ARM_DOWN:{t:"Lower the arm", tone:"warn", step:7},
+  READY_TO_RESTART:{t:"READY TO RESTART", tone:"good", step:8}, FAULT_LOCKOUT:{t:"FAULT: motor locked", tone:"crit", step:2},
+};
+const TRACK = ["Ready","Drilling","Stopped","Arm up","Inspect","Change tip","Verify","Home + arm down","Restart"];
+const SOURCES = ["none","camera reference compare","camera model","host model","operator"];
+const QUALITY = ["OK","too dark","too bright","blurry","capture error"];
+const VIB_TONE = {NORMAL:"good",WARMUP:"info",UNCALIBRATED:"warn",ABNORMAL:"serious",POSSIBLE_WEAR:"warn",
+                  POSSIBLE_DAMAGE:"crit",POSSIBLE_BREAKAGE:"crit",SENSOR_FAULT:"crit"};
+const ICON = {good:"✔", warn:"▲", crit:"✖", info:"●", serious:"◆", mute:"–"};
+
+// ---------- actions per state (only valid commands are offered) ----------
+function actionsFor(t){
+  const a = [];
+  switch(t.state){
+    case "IDLE": a.push({hint:"Press the physical START button on the rig."}); break;
+    case "RUNNING": a.push({cmd:"stop", label:"■ Stop motor (software)", cls:"danger"}); break;
+    case "AWAIT_ARM_UP": a.push({cmd:"arm_up", label:"Arm is at the camera: inspect", cls:"primary"}); break;
+    case "RESULT_REVIEW":
+      if (t.retry_needed){ a.push({cmd:"retry", label:"↻ Retry inspection", cls:"primary"}); a.push({cmd:"replaced", label:"I replaced the tip: verify"}); }
+      else { a.push({cmd:"ack", label:"✔ Tip is OK: continue", cls:"go"}); a.push({cmd:"replaced", label:"Replaced anyway: verify"}); }
+      break;
+    case "AWAIT_REPLACEMENT": a.push({cmd:"replaced", label:"New tip fitted: verify it", cls:"primary"}); break;
+    case "RETURN_HOME": a.push({cmd:"retry", label:"↻ Retry camera homing"}); break;
+    case "AWAIT_ARM_DOWN": a.push({cmd:"arm_down", label:"Arm is lowered", cls:"primary"}); break;
+    case "READY_TO_RESTART":
+      a.push({cmd:"restart", label: t.dash_ok ? "✔ Dashboard confirmed" : "Confirm restart", cls:"go", disabled: !!t.dash_ok});
+      a.push({hint: t.btn_ok ? "Button pressed: confirm on the dashboard." : "Then press the physical button within 30 s."});
+      break;
+    case "FAULT_LOCKOUT": a.push({cmd:"clear_fault", label:"Clear fault", cls:"warn"}); break;
+  }
+  return a;
+}
+
+// ---------- networking ----------
+async function cmd(c, extra={}){
+  if (window.DSStandalone) { window.DSStandalone.cmd(c, extra); return; }
+  try{
+    const r = await fetch("/api/cmd",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd:c,...extra})});
+    const j = await r.json();
+    if(!j.ok) toast(j.error || "Controller did not accept the command");
+  }catch(e){ toast("Server unreachable"); }
+}
+function connect(){
+  if (window.DSStandalone) { window.DSStandalone.start(onMsg); return; }
+  const es = new EventSource("/events");
+  es.onmessage = (ev) => { try{ onMsg(JSON.parse(ev.data)); }catch(e){} };
+  es.onerror = () => { setLink(false, "dashboard server unreachable"); };
+}
+function onMsg(m){
+  switch(m.t){
+    case "snapshot":
+      S.source = m.source; S.tel = m.tel||{}; S.feats = m.feats||[]; S.events = m.events||[]; S.wave = m.wave||[];
+      setLink(m.link_ok); S.notify = m.notify; S.phoneUrl = m.phone_url || ""; renderAll(); if (!RIG.liveSetup){ RIG.liveSetup = true; setupLive(); } break;
+    case "tel": { const prev = S.tel.state; S.tel = m; setLink(true); renderTel(prev); break; }
+    case "feat": S.feats.push(m); if (S.feats.length>240) S.feats.shift(); renderVib(); if (RIG.ok) window.Rig3D.update(S.tel, m); break;
+    case "wave": S.wave = m.d; drawWave(); break;
+    case "link": setLink(m.ok, m.why); break;
+    case "announce": pushEvent(m); announce(m); break;
+    case "evt": case "ack": case "boot": pushEvent(m); if (m.t==="ack" && m.reject) toast(m.reject); break;
+    case "notice": toast(m.text); break;
+  }
+}
+function pushEvent(m){ m.host_time = m.host_time || Date.now()/1000; S.events.push(m); if(S.events.length>300) S.events.shift(); renderLog(); }
+function setLink(ok, why){ S.link = ok; renderHeader(); }
+
+// ---------- announcements: voice + pop-up + overlay ----------
+function announce(m){
+  const text = m.text || m.key;
+  if (S.voice && "speechSynthesis" in window){
+    const u = new SpeechSynthesisUtterance(text); u.rate = 0.95; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+  if (navigator.vibrate && (m.key==="DRILLING_STOP"||m.key==="CHANGE_TIP")) navigator.vibrate([300,120,300]);
+  if (S.notif && "Notification" in window && Notification.permission==="granted"){
+    try{ new Notification("DrillSense", {body:text, tag:m.key}); }catch(e){}
+  }
+  if (m.key==="DRILLING_STOP" || m.key==="CHANGE_TIP"){
+    $("ovTitle").textContent = m.key==="DRILLING_STOP" ? "DRILLING STOP" : "CHANGE THE DRILL TIP";
+    $("ovText").textContent = m.key==="DRILLING_STOP" ? "Abnormal vibration detected. The motor has been stopped. Lift the arm to the camera."
+                                                      : "Inspection result: "+(S.tel.label||"")+". Replace the tip, then confirm on the dashboard.";
+    $("overlay").classList.add("show");
+  }
+}
+$("ovClose").onclick = () => $("overlay").classList.remove("show");
+$("voiceBtn").onclick = () => {
+  S.voice = !S.voice; try { localStorage.setItem("ds_voice", S.voice?"1":"0"); } catch(e) {}
+  if (S.voice && "speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance("Voice alerts on"));
+  renderHeader();
+};
+$("notifBtn").onclick = async () => {
+  if (!("Notification" in window)) { toast("Pop-up alerts need HTTPS or localhost on this browser. Use the ntfy app for phone push."); return; }
+  if (Notification.permission !== "granted") { const p = await Notification.requestPermission(); if (p!=="granted"){ toast("Alerts blocked by the browser"); return; } }
+  S.notif = !S.notif; renderHeader();
+};
+
+// ---------- rendering ----------
+function fmt(v, d=3){ return (v===undefined||v===null||Number.isNaN(v)) ? "–" : Number(v).toFixed(d); }
+function ago(ms){ if(ms==null) return ""; const s = Math.floor(ms/1000); return s<60? `${s}s` : `${Math.floor(s/60)}m ${s%60}s`; }
+function chip(el, text, tone){ el.className = "chip "+tone; el.textContent = `${ICON[tone]||""} ${text}`; }
+
+function renderHeader(){
+  const sim = S.source==="sim";
+  const sp = $("srcPill"); sp.className = "pill "+(sim?"warn":"good"); sp.lastElementChild.textContent = sim ? "SIMULATED" : (S.source==="serial"?"LIVE · USB":"–");
+  const lp = $("linkPill"); lp.className = "pill "+(S.link?"good":"crit"); lp.lastElementChild.textContent = S.link ? "controller online" : "controller offline";
+  $("cyclePill").textContent = "cycle " + (S.tel.cycle ?? "–");
+  const meta = STATES[S.tel.state] || {tone:"info"}, hs = $("hdrState");
+  hs.className = "pill " + ({good:"good",warn:"warn",crit:"crit"}[meta.tone] || "info");
+  hs.lastElementChild.textContent = (S.tel.state||"–") + (S.tel.motor_cmd ? " · MOTOR ON" : " · motor off");
+  $("simBanner").classList.toggle("show", sim);
+  $("downBanner").classList.toggle("show", !S.link);
+  $("dryBanner").classList.toggle("show", S.tel.relay_enabled===0);
+  $("cardSim").hidden = !sim;
+  const vb = $("voiceBtn"); vb.setAttribute("aria-pressed", S.voice); vb.textContent = S.voice ? "🔊 Voice on" : "🔈 Voice off";
+  const nb = $("notifBtn"); nb.setAttribute("aria-pressed", S.notif); nb.textContent = S.notif ? "🔔 Alerts on" : "🔔 Alerts off";
+}
+
+function renderHero(){
+  const t = S.tel, meta = STATES[t.state] || {t:t.state||"–", tone:"info", step:0};
+  const hero = $("hero"); hero.dataset.tone = meta.tone;
+  $("stateIcon").textContent = ICON[meta.tone]; $("stateName").textContent = t.state || "–";
+  $("stateFor").textContent = t.since_ms!=null ? "· "+ago(t.since_ms) : "";
+  $("headline").textContent = meta.t;
+  $("prompt").textContent = t.prompt || "";
+  $("reject").textContent = t.reject ? "⚠ "+t.reject : "";
+  const box = $("actions"), acts = actionsFor(t);
+  const sig = JSON.stringify(acts) + S.link;
+  if (box.dataset.sig !== sig){ box.dataset.sig = sig; box.innerHTML = "";
+  for (const a of acts){
+    if (a.hint){ const s = document.createElement("div"); s.className="muted"; s.style.alignSelf="center"; s.textContent = a.hint; box.appendChild(s); continue; }
+    const b = document.createElement("button"); b.className = "btn "+(a.cls||""); b.textContent = a.label; b.disabled = !!a.disabled || !S.link;
+    b.onclick = () => cmd(a.cmd); box.appendChild(b);
+  } }
+  const on = !!t.motor_cmd, m = $("motor"); m.className = "motor "+(on?"on":"off");
+  $("motorTxt").textContent = on ? (t.relay_driven ? "ON" : "ON (dry run)") : "OFF";
+  $("relayTxt").textContent = t.relay_enabled ? (t.relay_driven ? "energised" : "off") : "disabled in firmware";
+  const vt = VIB_TONE[t.vib] || "mute"; $("vibTxt").innerHTML = `<span class="chip ${vt}">${ICON[vt]} ${t.vib||"–"}</span>`;
+  $("faultTxt").textContent = t.fault || "–";
+  $("labelTxt").textContent = t.label || "–";
+  $("stopTxt").textContent = t.state==="SPINDOWN" ? "waiting…" : (t.stop_confirmed ? "yes" : (t.fault && t.fault!=="NONE" && t.fault!=="OPERATOR_STOP" ? "not confirmed" : "–"));
+}
+
+function renderTrack(){
+  const t = S.tel, meta = STATES[t.state] || {step:0, tone:"info"};
+  const el = $("track"); el.innerHTML = "";
+  TRACK.forEach((name, i) => {
+    const d = document.createElement("div");
+    const now = i===meta.step, done = i<meta.step && t.state!=="IDLE";
+    d.className = "step"+(now?" now":"")+(done?" done":"")+(now && meta.tone==="crit"?" alarm":"");
+    d.innerHTML = `<b>${done?"✔":(i+1)}</b>${name}`;
+    if (now) d.setAttribute("aria-current","step");
+    el.appendChild(d);
+  });
+}
+
+function renderFocus(){
+  const s = S.tel.state;
+  const map = {RUNNING:"card3d", SPINDOWN:"cardVib", INSPECTING:"cardLive", RESULT_REVIEW:"cardInsp", AWAIT_REPLACEMENT:"cardInsp",
+               VERIFYING:"cardLive", READY_TO_RESTART:"cardLock", AWAIT_ARM_DOWN:"cardLock", RETURN_HOME:"cardLive", FAULT_LOCKOUT:"cardVib"};
+  for (const id of ["card3d","cardLive","cardVib","cardInsp","cardLock"]) $(id).classList.toggle("focus", map[s]===id);
+}
+
+function renderInspection(){
+  const t = S.tel;
+  const label = t.label || "UNKNOWN";
+  const showResult = ["RESULT_REVIEW","AWAIT_REPLACEMENT","VERIFYING","RETURN_HOME","AWAIT_ARM_DOWN","READY_TO_RESTART","INSPECTING"].includes(t.state) || label!=="UNKNOWN";
+  document.querySelectorAll(".cls").forEach(c => c.classList.toggle("on", showResult && c.dataset.l===label));
+  $("unknownBox").classList.toggle("show", !!t.retry_needed);
+  $("confTxt").textContent = (t.conf==null || t.conf===255) ? "not provided (no calibrated model)" : t.conf+" %";
+  $("srcTxt").textContent = SOURCES[t.source] || "–";
+  $("qualTxt").textContent = t.has_image ? `${QUALITY[t.quality]||"?"} · sharp ${t.sharp} · bright ${t.bright}` : "–";
+  $("attTxt").textContent = t.attempt || "–";
+  $("verTxt").innerHTML = t.tip_verified ? `<span class="chip good">✔ verified</span>` : `<span class="chip mute">– not yet</span>`;
+  const canLabel = (t.state==="RESULT_REVIEW") || (t.state==="AWAIT_REPLACEMENT" && t.retry_needed);
+  $("labelBlock").hidden = !canLabel;
+  if (t.has_image && t.image_id !== S.lastImageId){ S.lastImageId = t.image_id; loadImage("/api/image"); }
+}
+function loadImage(url){
+  const img = $("img");
+  img.onload = () => { img.hidden=false; $("imgPh").hidden=true; const b=$("imgBadge"); b.hidden=false;
+    chip(b, S.source==="sim" ? "SIMULATED" : "image #"+(S.tel.image_id??""), S.source==="sim"?"warn":"info"); };
+  img.onerror = () => { img.hidden=true; $("imgPh").hidden=false; $("imgPh").innerHTML = "Image not available.<br>Start the server with --cam-url and put the ESP32-CAM on Wi-Fi."; };
+  img.src = window.DSStandalone ? window.DSStandalone.image() : url + "?t=" + Date.now();
+}
+$("btnImg").onclick = () => loadImage("/api/image");
+$("btnPreview").onclick = () => loadImage("/api/preview");
+document.querySelectorAll("[data-label]").forEach(b => b.onclick = () => {
+  if (ask(`Record "${b.dataset.label}" as your decision for this tip?`)) cmd("label", {label:b.dataset.label});
+});
+document.querySelectorAll("[data-ref]").forEach(b => b.onclick = async () => {
+  if (window.DSStandalone) { toast("Simulated: reference saved"); return; }
+  const r = await fetch("/api/ref",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:b.dataset.ref})});
+  toast(r.ok ? "Reference updated" : "Camera did not save the reference");
+});
+
+function renderLocks(){
+  const t = S.tel, ready = t.state==="READY_TO_RESTART";
+  const items = [
+    ["Vibration sensor healthy", t.sensor_ok, t.sensor_ok ? "" : "check MPU6050"],
+    ["Tip inspected / replacement verified", t.tip_verified, t.tip_verified ? "" : "inspection pending"],
+    ["Camera back home", t.camera_home, t.motion===1 ? "motion disabled: counted as home" : ""],
+    ["Arm lowered (operator)", t.arm_down, ""],
+    ["Dashboard confirmation", t.dash_ok, ready ? "press Confirm restart" : ""],
+    ["Physical button press", t.btn_ok, ready ? "press the button on the rig" : ""],
+  ];
+  $("checks").innerHTML = items.map(([n, ok, why]) => {
+    const cls = ok ? "ok" : (ready && !ok ? "wait" : "no");
+    return `<li class="${cls}"><span class="st">${ok?"✓":(cls==="wait"?"!":"·")}</span>${n}<span class="why">${why||""}</span></li>`;
+  }).join("");
+}
+
+function renderHealth(){
+  const t = S.tel, n = S.notify || {};
+  const camFlags = t.cam_flags||0;
+  const rows = [
+    ["Firmware", t.fw || "–"],
+    ["Last reset", t.reset || "–"],
+    ["MPU6050", t.sensor_ok ? `<span class="chip good">✔ OK</span> <span class="mono small">0x${(t.mpu_who||0).toString(16)}</span>` : `<span class="chip crit">✖ FAULT</span>`],
+    ["Sample rate", t.fs ? `${fmt(t.fs,0)} Hz` : "–"],
+    ["FIFO overflows / I²C errors", `${t.fifo_ovf??"–"} / ${t.i2c_err??"–"}`],
+    ["Camera link (UART)", t.cam_link ? `<span class="chip good">✔ up</span>` : `<span class="chip crit">✖ down</span>`],
+    ["Camera", (camFlags&1) ? "sensor OK" : "not reporting"],
+    ["Camera Wi-Fi / references", `${(camFlags&4)?"Wi-Fi":"no Wi-Fi"} · ${(camFlags&8)?"refs saved":"no refs"}`],
+    ["Camera phase", t.cam_phase || "–"],
+    ["Camera motion", (camFlags&2) ? `enabled · ${t.angle}°` : "disabled (fixed camera)"],
+    ["UART CRC errors / resends", `${t.cam_crc_err??"–"} / ${t.cam_resends??"–"}`],
+    ["Speaker", t.speaker_enabled ? (t.speech_clips ? "speech clips" : "tones only") : "disabled · voice via this page"],
+    ["Phone push (ntfy)", n.enabled ? `on · ${n.sent} sent${n.last_error?" · error":""}` : "off"],
+  ];
+  $("health").innerHTML = rows.map(([k,v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("");
+}
+
+function renderLog(){
+  const keep = (e) => S.filter==="all" ? true :
+    (e.t==="announce" || (e.t==="evt" && /FAULT|CAM_RESULT|CAM_FAILED|SENSOR|BASELINE|CYCLE_START|CYCLE_END|CAMERA_NOT/.test(e.kind||"")));
+  const rows = S.events.filter(keep).slice(-120).reverse().map(e => {
+    const time = new Date((e.host_time||0)*1000).toLocaleTimeString();
+    const kind = e.t==="announce" ? "ANNOUNCE" : (e.t==="ack" ? "ACK "+e.cmd : (e.t==="boot" ? "BOOT" : e.kind));
+    const detail = e.t==="announce" ? `“${e.text}”` : (e.t==="ack" ? `${e.from} → ${e.to} ${e.reject||""}` : (e.t==="boot" ? `reset ${e.reset}, mpu ${e.mpu}, camera ${e.camera}` : (e.detail||"")));
+    const cls = /FAULT|FAILED/.test(kind) ? "fault" : (e.t==="announce" ? "ann" : "");
+    return `<tr class="${cls}"><td class="t mono">${time}</td><td class="k">${kind}</td><td>${detail}${e.cycle!=null?` <span class="muted">· c${e.cycle}</span>`:""}</td></tr>`;
+  });
+  $("logBody").innerHTML = rows.join("") || `<tr><td class="muted">No events yet.</td></tr>`;
+}
+document.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => {
+  S.filter = b.dataset.filter; document.querySelectorAll("[data-filter]").forEach(x => x.setAttribute("aria-pressed", x===b)); renderLog();
+});
+
+const TW = {};
+function tween(id, v, d){
+  const el = $(id); if (v===undefined||v===null||Number.isNaN(+v)) { el.textContent = "–"; return; }
+  const st = TW[id] || (TW[id] = {cur:+v, to:+v, raf:0});
+  if (Math.abs(+v - st.to) > Math.abs(st.to)*0.15 + 1e-6) { const t = el.closest(".tile"); if (t){ t.classList.add("bump"); setTimeout(()=>t.classList.remove("bump"), 350); } }
+  st.to = +v;
+  if (st.raf) return;
+  const step = () => { st.cur += (st.to - st.cur) * 0.22; if (Math.abs(st.to-st.cur) < Math.pow(10,-d)/2) st.cur = st.to;
+    el.textContent = st.cur.toFixed(d); st.raf = st.cur===st.to ? 0 : requestAnimationFrame(step); };
+  st.raf = requestAnimationFrame(step);
+}
+function renderVib(){
+  const f = S.feats[S.feats.length-1] || {};
+  tween("kRms", f.rms, 3); tween("kPeak", f.peak, 3); tween("kP2p", f.p2p, 3);
+  tween("kCrest", f.crest, 2); tween("kKurt", f.kurt, 2); tween("kDom", f.dom, 0);
+  tween("kZ", f.z, 1); $("kZf").textContent = f.zf && f.zf!=="none" ? f.zf : "";
+  $("kFs").textContent = fmt(f.fs,0);
+  const v = (S.tel.sensor_ok===0) ? "SENSOR_FAULT" : (f.vib || S.tel.vib || "–");
+  chip($("vibChip"), v, VIB_TONE[v] || "mute");
+  const t = S.tel;
+  $("baselineTxt").textContent = t.learning ? `learning baseline… (${t.learn_windows} windows)` : (t.baseline ? "baseline ✔ recorded" : "no baseline: UNCALIBRATED");
+  rmsChart.draw(); zChart.draw();
+}
+
+function renderTel(prev){
+  renderHeader(); renderHero(); renderTrack(); renderFocus(); renderInspection(); renderCam(); renderStage(); renderLocks(); renderHealth(); renderStop(); renderSysCheck();
+  if (prev !== S.tel.state && S.tel.state==="RUNNING") $("overlay").classList.remove("show");
+}
+function renderAll(){ renderTel(); renderVib(); renderLog(); drawWave(); }
+
+// ---------- charts (canvas, hover crosshair + tooltip) ----------
+class LineChart{
+  constructor(canvas, tip, series, opts={}){
+    this.c = canvas; this.tip = tip; this.series = series; this.o = opts; this.hover = null;
+    canvas.addEventListener("pointermove", (e) => { const r = canvas.getBoundingClientRect(); this.hover = e.clientX - r.left; this.draw(); });
+    canvas.addEventListener("pointerleave", () => { this.hover = null; this.tip.style.display="none"; this.draw(); });
+    new ResizeObserver(() => this.draw()).observe(canvas);
+  }
+  draw(){
+    const c = this.c, dpr = window.devicePixelRatio||1, W = c.clientWidth, H = c.clientHeight;
+    if (!W) return;
+    c.width = W*dpr; c.height = H*dpr; const g = c.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+    g.clearRect(0,0,W,H);
+    const data = S.feats.slice(-180);
+    const L=44, R=8, T=8, B=18, pw = W-L-R, ph = H-T-B;
+    let ymax = this.o.min || 0.05;
+    for (const d of data) for (const s of this.series) ymax = Math.max(ymax, Math.abs(+s.get(d)||0));
+    if (this.o.lines) for (const l of this.o.lines) ymax = Math.max(ymax, l.v*1.15);
+    ymax *= 1.1;
+    const cs = getComputedStyle(document.documentElement);
+    for (const s of this.series) if (s.v) s.color = cs.getPropertyValue(s.v).trim();
+    g.strokeStyle = cs.getPropertyValue("--grid"); g.fillStyle = cs.getPropertyValue("--text-secondary"); g.font = "11px ui-monospace,monospace"; g.lineWidth = 1;
+    for (let i=0;i<=3;i++){ const y = T + ph - ph*i/3; g.beginPath(); g.moveTo(L,y); g.lineTo(W-R,y); g.stroke();
+      g.fillText((ymax*i/3).toFixed(ymax<1?2:1), 4, y+4); }
+    if (!data.length){ g.fillText("waiting for vibration data…", L+10, T+ph/2); return; }
+    const x = (i) => L + (data.length<2 ? pw : pw * i/(data.length-1));
+    const y = (v) => T + ph - ph * Math.min(Math.abs(v)/ymax, 1);
+    // running windows shading
+    g.fillStyle = "rgba(10,172,35,.07)";
+    data.forEach((d,i) => { if (d.active) g.fillRect(x(i)-pw/data.length/2, T, pw/Math.max(data.length,1)+1, ph); });
+    if (this.o.lines) for (const l of this.o.lines){ g.strokeStyle = l.color; g.setLineDash([5,4]); g.beginPath(); g.moveTo(L,y(l.v)); g.lineTo(W-R,y(l.v)); g.stroke(); g.setLineDash([]);
+      g.fillStyle = l.color; g.fillText(l.label, W-R-g.measureText(l.label).width-2, y(l.v)-4); }
+    for (const s of this.series){
+      g.strokeStyle = s.color; g.lineWidth = 2; g.lineJoin = "round"; g.beginPath();
+      data.forEach((d,i) => { const v = +s.get(d)||0; i ? g.lineTo(x(i),y(v)) : g.moveTo(x(i),y(v)); }); g.stroke();
+    }
+    // trips
+    data.forEach((d,i) => { if (d.trip){ g.fillStyle = cs.getPropertyValue("--critical"); g.beginPath(); g.arc(x(i), T+6, 5, 0, 7); g.fill(); } });
+    if (this.hover!=null && this.hover>=L){
+      const i = Math.round((this.hover-L)/pw*(data.length-1)); const d = data[Math.max(0,Math.min(data.length-1,i))];
+      g.strokeStyle = "#8a8f98"; g.beginPath(); g.moveTo(x(i),T); g.lineTo(x(i),T+ph); g.stroke();
+      for (const s of this.series){ g.fillStyle = s.color; g.strokeStyle = cs.getPropertyValue("--surface-2"); g.lineWidth=2; g.beginPath(); g.arc(x(i), y(+s.get(d)||0), 4.5, 0, 7); g.fill(); g.stroke(); }
+      const tp = this.tip; tp.style.display = "block";
+      tp.innerHTML = `<b>cycle ${d.cycle} · window ${d.w}</b><br>` + this.series.map(s => `${s.name}: <b>${(+s.get(d)).toFixed(3)}</b>`).join("<br>") + `<br><span class="muted">${d.vib}${d.trip?" · TRIP":""}</span>`;
+      const left = Math.min(x(i)+12, W - tp.offsetWidth - 4); tp.style.left = left+"px"; tp.style.top = "28px";
+    }
+  }
+}
+const rmsChart = new LineChart($("chartRms"), $("tipRms"), [
+  {name:"RMS (g)", v:"--series-1", get:d=>d.rms},
+  {name:"Peak (g)", v:"--series-2", get:d=>d.peak},
+], {min:0.05});
+const zChart = new LineChart($("chartZ"), $("tipZ"), [
+  {name:"|z|", v:"--series-3", get:d=>Math.abs(d.z||0)},
+], {min:2, lines:[{v:6, color:"#dc3c3d", label:"trip z=6 (configurable)"}]});
+
+function drawWave(){
+  const c = $("chartWave"), dpr = window.devicePixelRatio||1, W = c.clientWidth, H = c.clientHeight;
+  if (!W) return; c.width=W*dpr; c.height=H*dpr; const g=c.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  const cs = getComputedStyle(document.documentElement); const d = S.wave || []; g.fillStyle = cs.getPropertyValue("--text-secondary"); g.font = "11px ui-monospace,monospace";
+  if (d.length<2){ g.fillText("raw stream appears while drilling", 10, H/2); return; }
+  let mn=Infinity,mx=-Infinity; for (const v of d){ mn=Math.min(mn,v); mx=Math.max(mx,v); }
+  const pad = Math.max((mx-mn)*0.15, 0.02); mn-=pad; mx+=pad;
+  g.strokeStyle = cs.getPropertyValue("--grid"); g.beginPath(); g.moveTo(40,H/2); g.lineTo(W,H/2); g.stroke();
+  g.fillText(mx.toFixed(2)+"g",2,12); g.fillText(mn.toFixed(2)+"g",2,H-4);
+  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--series-1"); g.lineWidth=1.5; g.beginPath();
+  d.forEach((v,i) => { const x = 40 + (W-44)*i/(d.length-1), y = H - (v-mn)/(mx-mn)*H; i?g.lineTo(x,y):g.moveTo(x,y); }); g.stroke();
+}
+new ResizeObserver(drawWave).observe($("chartWave"));
+
+// ---------- camera position (animated between telemetry updates) ----------
+const POSE = { orbit:90, focus:90, shownOrbit:90, shownFocus:90, trail:[] };
+const pt = (deg, r) => { const a = deg*Math.PI/180; return [r*Math.cos(a), -r*Math.sin(a)]; };  // 0 deg = +X, +90 = up
+(function ticks(){ let h=""; for (let d=-90; d<=90; d+=15){ const [x1,y1]=pt(d,96), [x2,y2]=pt(d,112);
+  h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#4a4f59" stroke-width="${d%45?1:2}"/>`; } $("tickMarks").innerHTML = h; })();
+function renderCam(){
+  const t = S.tel, mask = t.motion_mask ?? 0;
+  if (t.angle != null) POSE.orbit = +t.angle;
+  if (t.focus != null) POSE.focus = +t.focus;
+  POSE.target = t.target != null ? +t.target : POSE.orbit;
+  const moving = !!t.moving;
+  chip($("motionChip"), mask===0 ? "FIXED" : (moving ? "MOVING" : "AT REST"), mask===0 ? "mute" : (moving ? "info" : "good"));
+  $("motionOff").hidden = mask !== 0 || t.angle == null;
+  $("simSpeed").textContent = t.sim_speed ? `SIMULATED · ${t.sim_speed}× speed` : (t.pose_age_ms > 5000 && t.pose_age_ms < 4e9 ? "pose stale" : "");
+  $("targetDeg").textContent = POSE.target!=null ? `${Math.round(POSE.target)}°` : "–";
+  const where = Math.abs(POSE.orbit-90) < 2 ? "Home (parked by the box)" : (Math.abs(POSE.orbit) < 2 ? "At inspection position" : "Between positions");
+  $("camWhere").textContent = t.angle == null ? "no position reported" : where + (!(mask&2) ? " · fixed focus" : "");
+  const [tx,ty] = pt(POSE.target ?? 90, 104);
+  $("targetLine").setAttribute("x2", tx); $("targetLine").setAttribute("y2", ty);
+  $("targetDot").setAttribute("cx", tx); $("targetDot").setAttribute("cy", ty);
+  $("targetLine").style.display = $("targetDot").style.display = (moving && Math.abs(POSE.target-POSE.orbit) > 1) ? "" : "none";
+  const a = (d) => pt(d, 48).map(v => v.toFixed(1));
+  const [x1,y1] = a(180-60), [x2,y2] = a(180-120);  // servo 0 deg on the left, 180 on the right
+  $("focusSweep").setAttribute("d", `M ${x1} ${y1} A 48 48 0 0 1 ${x2} ${y2}`);
+}
+function animatePose(){
+  const k = 0.18;
+  POSE.shownOrbit += (POSE.orbit - POSE.shownOrbit) * k;
+  POSE.shownFocus += (POSE.focus - POSE.shownFocus) * k;
+  const d = POSE.shownOrbit, [cx,cy] = pt(d, 104);
+  $("camGlyph").setAttribute("transform", `translate(${cx.toFixed(2)} ${cy.toFixed(2)}) rotate(${(-d).toFixed(2)})`);
+  const [lx,ly] = pt(d+90, 20), [rx,ry] = pt(d-90, 20), [ox,oy] = pt(d, 92);
+  $("fov").setAttribute("d", `M ${ox.toFixed(1)} ${oy.toFixed(1)} L ${lx.toFixed(1)} ${ly.toFixed(1)} L ${rx.toFixed(1)} ${ry.toFixed(1)} Z`);
+  $("orbitDeg").textContent = S.tel.angle == null ? "–" : `${Math.round(POSE.shownOrbit)}°`;
+  const f = POSE.shownFocus, [hx,hy] = pt(180-f, 42);
+  $("servoHorn").setAttribute("x2", hx.toFixed(1)); $("servoHorn").setAttribute("y2", hy.toFixed(1));
+  $("focusDeg").textContent = S.tel.focus == null ? "–" : `${Math.round(f)}°` + ((S.tel.motion_mask??0)&2 ? "" : " (servo disabled)");
+  requestAnimationFrame(animatePose);
+}
+requestAnimationFrame(animatePose);
+
+// ---------- 3D rig + live camera ----------
+const RIG = { ok:false, live:"none" };
+function initStage(){
+  if (window.Rig3D) RIG.ok = window.Rig3D.init($("rig3d"), $("liveSim"));
+  $("rigOff").hidden = RIG.ok;
+}
+async function setupLive(){
+  if (S.source === "sim" || window.DSStandalone) {
+    RIG.live = "sim";
+  } else {
+    try { const r = await fetch("/api/stream_status"); const j = await r.json(); RIG.live = j.available ? "real" : "none"; }
+    catch(e){ RIG.live = "none"; }
+  }
+  const img = $("liveImg");
+  if (RIG.live === "real") {
+    img.hidden = false; $("liveSim").hidden = true; $("liveOff").hidden = true;
+    img.onerror = () => { img.hidden = true; $("liveOff").hidden = false; chip($("liveChip"), "OFFLINE", "crit"); setTimeout(() => { img.src = "/api/stream?t="+Date.now(); img.hidden=false; $("liveOff").hidden=true; }, 4000); };
+    img.src = "/api/stream?t=" + Date.now();
+    chip($("liveChip"), "LIVE STREAM", "good"); $("liveTag").textContent = "LIVE";
+    setInterval(async () => { try { const j = await (await fetch("/api/stream_status")).json(); $("liveFps").textContent = j.fps ? j.fps.toFixed(1)+" fps" : ""; } catch(e){} }, 2000);
+  } else if (RIG.live === "sim" && RIG.ok) {
+    $("liveSim").hidden = false; img.hidden = true; $("liveOff").hidden = true;
+    window.Rig3D.setCamViewVisible(true);
+    chip($("liveChip"), "SIMULATED VIEW", "warn"); $("liveTag").textContent = "SIM";
+  } else {
+    $("liveOff").hidden = false; img.hidden = true; $("liveSim").hidden = true;
+    chip($("liveChip"), "OFFLINE", "mute");
+  }
+}
+function renderStage(){
+  const t = S.tel, meta = STATES[t.state] || {tone:"info"};
+  chip($("h3State"), t.state || "–", {good:"good",warn:"warn",crit:"crit"}[meta.tone] || "info");
+  chip($("h3Motor"), t.motor_cmd ? (t.relay_driven ? "motor ON" : "motor ON · dry run") : "motor OFF", t.motor_cmd ? "good" : "mute");
+  const lifted = ["INSPECTING","RESULT_REVIEW","AWAIT_REPLACEMENT","VERIFYING","RETURN_HOME","AWAIT_ARM_DOWN"].includes(t.state);
+  chip($("h3Arm"), lifted ? "arm at camera" : "arm in drilling position", lifted ? "info" : "mute");
+  const v = t.sensor_ok===0 ? "SENSOR_FAULT" : (t.vib || "–");
+  chip($("h3Vib"), v, VIB_TONE[v] || "mute");
+  $("liveAngle").textContent = t.angle!=null ? `orbit ${Math.round(t.angle)}°` : "orbit –";
+  $("liveFocus").textContent = t.focus!=null ? `focus ${Math.round(t.focus)}°` : "focus –";
+  $("livePhase").textContent = t.cam_phase || "–";
+  $("liveImgId").textContent = t.has_image ? "#"+t.image_id : "–";
+  $("liveQual").textContent = t.has_image ? (QUALITY[t.quality]||"?") : "–";
+  if (RIG.ok) window.Rig3D.update(t, S.feats[S.feats.length-1]);
+}
+setInterval(() => { $("liveClock").textContent = new Date().toLocaleTimeString(); }, 1000);
+
+// ---------- misc ----------
+$("btnLearn").onclick = () => { if (ask("Treat the next drilling cycle(s) as HEALTHY baseline data? Only do this with a known-good tip.")) cmd("learn_baseline"); };
+$("btnCancelLearn").onclick = () => cmd("cancel_baseline");
+document.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => cmd(b.dataset.sim));
+$("simOutcome").onchange = (e) => cmd("sim_camera_outcome", {label:e.target.value});
+let toastT; function toast(msg){ const t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display="none", 3800); }
+setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString(); }, 1000);
+
+// ---------- theme ----------
+function applyTheme(t){
+  S.theme = t; document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("ds_theme", t); } catch(e) {}
+  $("themeBtn").textContent = t === "light" ? "🌙 Dark" : "☀️ Light";
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", t === "light" ? "#ffffff" : "#111317");
+  if (RIG.ok && window.Rig3D.setTheme) window.Rig3D.setTheme(t);
+  try { rmsChart.draw(); zChart.draw(); drawWave(); } catch(e) {}
+}
+$("themeBtn").onclick = () => applyTheme(S.theme === "light" ? "dark" : "light");
+
+// ---------- STOP (dashboard may stop, never start) ----------
+function fastStop(){
+  if (!S.tel.motor_cmd) { toast("The motor is already off."); return; }
+  for (const id of ["stopBtn","stopBtnM"]) $(id).textContent = "Stopping…";
+  if (window.DSStandalone) { window.DSStandalone.cmd("stop", {}); return; }
+  fetch("/api/cmd", {method:"POST", keepalive:true, headers:{"Content-Type":"application/json"}, body:'{"cmd":"stop"}'})
+    .then(r => r.json()).then(j => { if (!j.ok) toast(j.error || "Stop not accepted: use the hardware switch"); })
+    .catch(() => toast("Server unreachable: use the hardware switch"));
+}
+$("stopBtn").onclick = fastStop; $("stopBtnM").onclick = fastStop;
+function renderStop(){
+  const on = !!S.tel.motor_cmd;
+  for (const id of ["stopBtn","stopBtnM"]){
+    const b = $(id); b.disabled = !on || !S.link; b.classList.toggle("live", on && S.link);
+    b.textContent = on ? (id==="stopBtnM" ? "■ STOP MOTOR" : "■ STOP") : (id==="stopBtnM" ? "Motor is off" : "■ STOP");
+  }
+}
+
+// ---------- system check: runs at start, shown as one line ----------
+const SC = { first: true };
+function sysItems(){
+  const t = S.tel, f = t.cam_flags||0;
+  return [
+    ["Controller connected", S.link],
+    ["Vibration sensor (MPU6050)", !!t.sensor_ok],
+    ["Sampling at full rate", (t.fs||0) >= 900],
+    ["Camera connected", !!t.cam_link],
+    ["Camera sensor OK", !!(f&1)],
+    ["Motor off at start / no lockout", t.state !== "FAULT_LOCKOUT"],
+  ];
+}
+function renderSysCheck(){
+  if (!S.tel.state) return;
+  const items = sysItems(), bad = items.filter(i => !i[1]);
+  const ul = $("sysList");
+  ul.innerHTML = items.map(([n, ok], i) => `<li class="${ok?"ok":"wait"}${SC.first?" appear":""}" style="animation-delay:${SC.first?i*0.12:0}s"><span class="st">${ok?"✓":"!"}</span>${n}</li>`).join("");
+  SC.first = false;
+  if (!bad.length) chip($("sysChip"), `System check passed · ${items.length}/${items.length}`, "good");
+  else chip($("sysChip"), `${bad.length} to check: ${bad[0][0]}`, "warn");
+}
+
+// ---------- phone ----------
+$("phoneBtn").onclick = () => {
+  $("phoneUrl").textContent = window.DSStandalone ? "This is the demo file. Send the file or link to the phone and open it there." : (S.phoneUrl || location.href);
+  $("phoneBox").classList.add("show");
+};
+$("phClose").onclick = () => $("phoneBox").classList.remove("show");
+
+let theme0 = "dark"; try { theme0 = localStorage.getItem("ds_theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); } catch(e) {}
+renderTrack(); renderHeader(); initStage(); applyTheme(theme0); connect();
+</script>
+</body>
+</html>
