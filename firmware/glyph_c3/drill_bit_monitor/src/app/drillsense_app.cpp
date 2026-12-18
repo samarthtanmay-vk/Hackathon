@@ -238,15 +238,27 @@ static void emitRaw(const ImuSample* s, int n) {
 }
 
 static bool jsonStr(const char* line, const char* key, char* out, size_t n) {
+  // Minimal extractor for {"key":"value"}; tolerates spaces around the colon.
   char pat[24];
-  snprintf(pat, sizeof pat, "\"%s\":\"", key);
+  snprintf(pat, sizeof pat, "\"%s\"", key);
   const char* p = strstr(line, pat);
-  if (!p) return false;
-  p += strlen(pat);
-  size_t i = 0;
-  while (*p && *p != '"' && i + 1 < n) out[i++] = *p++;
-  out[i] = 0;
-  return true;
+  while (p) {
+    const char* q = p + strlen(pat);
+    while (*q == ' ') ++q;
+    if (*q == ':') {
+      ++q;
+      while (*q == ' ') ++q;
+      if (*q == '"') {
+        ++q;
+        size_t i = 0;
+        while (*q && *q != '"' && i + 1 < n) out[i++] = *q++;
+        out[i] = 0;
+        return true;
+      }
+    }
+    p = strstr(p + 1, pat);
+  }
+  return false;
 }
 
 static void handleHostCommand(const char* line) {

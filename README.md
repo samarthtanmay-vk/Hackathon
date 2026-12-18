@@ -26,6 +26,13 @@ Our project for the **PCB Cupid hardware hackathon** in Coimbatore.
 | --- | --- | --- |
 |  |  |  |
 
+## DrillSense software
+
+- **Start here:** [docs/DRILLSENSE_SOFTWARE.md](docs/DRILLSENSE_SOFTWARE.md). It has the inspection report, the feature status, the design flaws and the extras.
+- Firmware: [firmware/README.md](firmware/README.md) (GLYPH C3 + ESP32-CAM, build and test commands)
+- Dashboard: [dashboard/README.md](dashboard/README.md) (`python dashboard/server.py --sim` to try it with no hardware)
+- Before enabling the motor relay, run [docs/HARDWARE_TESTS.md](docs/HARDWARE_TESTS.md).
+
 ## Getting started
 
 1. Clone this repo (GitHub Desktop or `git clone https://github.com/samarthtanmay-vk/Hackathon.git`).
@@ -37,5 +44,6 @@ Our project for the **PCB Cupid hardware hackathon** in Coimbatore.
 - [ ] Schematic
 - [ ] PCB layout
 - [ ] Enclosure / CAD
-- [ ] Firmware
+- [x] Firmware (builds; host-tested; hardware outputs gated off until bench tests pass)
+- [x] Dashboard (simulator-tested)
 - [ ] Demo
