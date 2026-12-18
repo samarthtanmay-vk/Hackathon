@@ -43,6 +43,10 @@ class CameraSession {
   bool hasImage() const { return has_image_; }
   const ClassificationResult& lastResult() const { return last_result_; }
   int16_t lastAngle() const { return last_angle_; }
+  // Live pose from MOTION_PROGRESS (commanded, open-loop).
+  const MotionProgress& pose() const { return pose_; }
+  bool hasPose() const { return has_pose_; }
+  uint32_t poseAgeMs(uint32_t now) const { return now - pose_ms_; }
   MotionStatus lastMotion() const { return last_motion_; }
   uint32_t crcErrors() const { return parser_.crcErrors(); }
   uint32_t staleFrames() const { return stale_; }
@@ -71,6 +75,9 @@ class CameraSession {
   ImageCaptured last_image_{};
   ClassificationResult last_result_{BitLabel::UNKNOWN, kConfidenceNotAvailable, 0, ResultSource::NONE, 0xFFFF};
   int16_t last_angle_ = 0;
+  MotionProgress pose_{90, 90, 90, 0, 0};
+  bool has_pose_ = false;
+  uint32_t pose_ms_ = 0;
   MotionStatus last_motion_ = MotionStatus::OK;
   static constexpr int kQ = 4;
   Event q_[kQ];

@@ -345,7 +345,55 @@ class SimSource:
         self.consecutive = 0
         self.wear = 0.0
         self.pending_timer: tuple[float, str] | None = None
+        # camera motion model (orbit ring + focus servo), same conventions as the ESP32-CAM firmware
+        self.orbit = 90.0          # +90 = park/home, 0 = inspection position
+        self.focus = 90.0          # focus servo angle
+        self.target = 90.0
+        self.focus_target = 90.0
+        self.moving = False
+        self.motion_plan: list = []  # queued steps: ("orbit", deg) / ("focus", deg) / ("wait", s) / ("done", what)
+        self.motion_wait_until = 0.0
         threading.Thread(target=self._run, daemon=True).start()
+
+    # The real rig: 28BYJ-48 half-step at 2 ms/step through a 5:1 ring = ~8.8 deg/s.
+    # The simulator runs it 3x faster so a demo doesn't drag; the UI says so.
+    ORBIT_DEG_PER_S = 8.8 * 3
+    FOCUS_DEG_PER_S = 180.0
+
+    def _plan_inspection(self, what):
+        self.motion_plan = [("orbit", 0), ("wait", 0.3)]
+        for d in range(60, 121, 10):   # focus sweep, keep the sharpest (simulated best = 90)
+            self.motion_plan += [("focus", d), ("wait", 0.15)]
+        self.motion_plan += [("focus", 90), ("wait", 0.3), ("done", what)]
+
+    def _plan_home(self):
+        self.motion_plan = [("focus", 90), ("orbit", 90), ("done", "home")]
+
+    def _motion_step(self, dt):
+        if self.focus != self.focus_target:
+            step = self.FOCUS_DEG_PER_S * dt
+            self.focus = self.focus_target if abs(self.focus_target - self.focus) <= step else \
+                self.focus + math.copysign(step, self.focus_target - self.focus)
+        if self.orbit != self.target:
+            step = self.ORBIT_DEG_PER_S * dt
+            self.orbit = self.target if abs(self.target - self.orbit) <= step else \
+                self.orbit + math.copysign(step, self.target - self.orbit)
+        busy = self.orbit != self.target or self.focus != self.focus_target or time.time() < self.motion_wait_until
+        self.moving = self.orbit != self.target or self.focus != self.focus_target
+        if busy or not self.motion_plan:
+            return
+        kind, val = self.motion_plan.pop(0)
+        if kind == "orbit":
+            self.target = float(val)
+            if self.state in ("INSPECTING", "VERIFYING"):
+                self.cam_phase = "WAIT_POSITION"
+        elif kind == "focus":
+            self.focus_target = float(val)
+            self.cam_phase = "WAIT_CAPTURE" if self.state in ("INSPECTING", "VERIFYING") else self.cam_phase
+        elif kind == "wait":
+            self.motion_wait_until = time.time() + val
+        elif kind == "done":
+            self.pending_timer = (time.time(), val)
 
     # ---- helpers
     def _evt(self, kind, detail=""):
@@ -383,7 +431,8 @@ class SimSource:
         self._enter("VERIFYING" if verify else "INSPECTING")
         self._evt("INSPECTION_REQUEST", "verify" if verify else "fault")
         self.cam_phase = "WAIT_POSITION"
-        self.pending_timer = (time.time() + 2.5, "verify" if verify else "fault")
+        self.pending_timer = None
+        self._plan_inspection("verify" if verify else "fault")
 
     def _camera_result(self, label, source, verify):
         self.label, self.source_code = label, source
@@ -403,7 +452,7 @@ class SimSource:
             if verify:
                 self.tip_verified = True
                 self._enter("RETURN_HOME")
-                self.pending_timer = (time.time() + 1.5, "home")
+                self._plan_home()
             else:
                 self._announce("HEALTHY", "Drill tip looks normal")
                 self._enter("RESULT_REVIEW")
@@ -481,7 +530,7 @@ class SimSource:
         elif cmd == "ack" and s == "RESULT_REVIEW" and not self.retry_needed:
             self.tip_verified = True
             self._enter("RETURN_HOME")
-            self.pending_timer = (time.time() + 1.5, "home")
+            self._plan_home()
         elif cmd == "retry" and s == "RESULT_REVIEW" and self.retry_needed:
             self.attempt = 0
             self._request_inspection(False)
@@ -489,7 +538,7 @@ class SimSource:
             self.attempt = 0
             self._request_inspection(True)
         elif cmd == "retry" and s == "RETURN_HOME":
-            self.pending_timer = (time.time() + 1.5, "home")
+            self._plan_home()
         elif cmd == "label" and arg in LABELS and self.retry_needed and s in ("RESULT_REVIEW", "AWAIT_REPLACEMENT"):
             self.attempt = 99
             self._camera_result(arg, 4, s == "AWAIT_REPLACEMENT")
@@ -548,8 +597,9 @@ class SimSource:
             "motor_cmd": int(self.state == "RUNNING"), "relay_driven": 0, "relay_enabled": 0, "fault": self.fault,
             "vib": self.vib if self.sensor_ok else "SENSOR_FAULT", "sensor_ok": int(self.sensor_ok), "mpu_who": 0x68,
             "fs": 1000.0 if self.sensor_ok else 0, "fifo_ovf": 0, "i2c_err": 0, "cam_link": int(self.cam_link),
-            "cam_flags": 1 | 4 | 8, "cam_phase": self.cam_phase, "cam_crc_err": 0, "cam_resends": 0, "cam_fail": 0,
-            "motion": 1, "angle": 90, "label": self.label, "source": self.source_code, "conf": 255,
+            "cam_flags": 1 | 2 | 4 | 8, "cam_phase": self.cam_phase, "cam_crc_err": 0, "cam_resends": 0, "cam_fail": 0,
+            "motion": 0, "angle": round(self.orbit, 1), "focus": round(self.focus, 1), "target": round(self.target),
+            "moving": int(self.moving), "motion_mask": 3, "pose_age_ms": 0, "sim_speed": 3, "label": self.label, "source": self.source_code, "conf": 255,
             "image_id": self.image_id, "has_image": int(self.has_image), "quality": 0, "sharp": 180, "bright": 120,
             "diff": 300, "tip_verified": int(self.tip_verified), "camera_home": int(self.camera_home),
             "arm_down": int(self.arm_down), "dash_ok": int(now - self.dash_ok_at <= 30),
@@ -636,8 +686,9 @@ class SimSource:
                     last_feat = now
                     if self.sensor_ok:
                         self._features()
+                self._motion_step(0.02)
                 self._timers()
-                if now - last_tel >= 0.2:
+                if now - last_tel >= (0.1 if self.moving else 0.2):
                     last_tel = now
                     self._tel()
             time.sleep(0.02)

@@ -33,6 +33,9 @@ enum class MsgType : uint8_t {
   SERVO_POSITIONED = 0x07,       // CAM -> C3  payload: MotionReply
   ERROR = 0x08,                  // either way payload: u8 error code
   PING = 0x09,                   // C3 -> CAM  no payload; CAM answers CAMERA_READY
+  MOTION_PROGRESS = 0x0A,        // CAM -> C3  payload: MotionProgress (sent ~every 100 ms while moving,
+                                 //            and once when motion ends). Informational only: never
+                                 //            counts as "positioned".
 };
 
 enum class InspectMode : uint8_t { FAULT_INSPECTION = 0, REPLACEMENT_VERIFY = 1 };
@@ -80,6 +83,15 @@ constexpr uint8_t kCamFlagMotionEnabled = 0x02;
 constexpr uint8_t kCamFlagWifiOk = 0x04;
 constexpr uint8_t kCamFlagHasReference = 0x08;
 struct MotionReply { MotionStatus status; int16_t angle_deg; };
+// Live camera pose. Angles are the COMMANDED (open-loop) positions: there is no
+// encoder or homing switch, so a stepper that skips steps is not detected.
+struct MotionProgress {
+  int16_t orbit_deg;      // orbit ring angle (+90 = park/home, 0 = inspect by default)
+  int16_t focus_deg;      // focus servo angle 0..180
+  int16_t target_deg;     // where the orbit is heading
+  uint8_t moving;         // 1 while moving
+  uint8_t enabled_mask;   // bit0 stepper enabled, bit1 focus servo enabled
+};
 struct ImageCaptured {
   uint16_t image_id;
   uint32_t jpeg_len;
@@ -106,6 +118,7 @@ void putCameraReady(Frame& f, const CameraReady& p);
 void putMotionReply(Frame& f, const MotionReply& p);
 void putImageCaptured(Frame& f, const ImageCaptured& p);
 void putClassification(Frame& f, const ClassificationResult& p);
+void putMotionProgress(Frame& f, const MotionProgress& p);
 void putU8(Frame& f, uint8_t v);
 
 // Readers: return false when the payload is too short or a field is out of range.
@@ -114,6 +127,7 @@ bool getCameraReady(const Frame& f, CameraReady& p);
 bool getMotionReply(const Frame& f, MotionReply& p);
 bool getImageCaptured(const Frame& f, ImageCaptured& p);
 bool getClassification(const Frame& f, ClassificationResult& p);
+bool getMotionProgress(const Frame& f, MotionProgress& p);
 bool getU8(const Frame& f, uint8_t& v);
 
 const char* labelName(BitLabel l);

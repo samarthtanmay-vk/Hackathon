@@ -91,14 +91,14 @@ main{max-width:1440px;margin:0 auto;padding:16px;display:grid;gap:var(--gap)}
 .card.focus{border-color:var(--series-1);box-shadow:0 0 0 1px var(--series-1),0 8px 30px rgba(51,140,237,.15)}
 .card.focus::after{content:"NEEDED NOW";position:absolute;top:-9px;right:14px;font-size:10px;font-weight:800;letter-spacing:1px;
   background:var(--series-1);color:#fff;padding:2px 8px;border-radius:6px}
-.c-vib{grid-column:span 8}.c-insp{grid-column:span 4}.c-lock{grid-column:span 4}.c-health{grid-column:span 4}.c-log{grid-column:span 4}
+.c-vib{grid-column:span 8}.c-insp{grid-column:span 4}.c-cam{grid-column:span 4}.c-lock{grid-column:span 4}.c-health{grid-column:span 4}.c-log{grid-column:span 12}
 .c-sim{grid-column:span 12}
-@media (max-width:1100px){.c-vib,.c-insp{grid-column:span 12}.c-lock,.c-health,.c-log{grid-column:span 6}.c-log{grid-column:span 12}}
+@media (max-width:1100px){.c-vib,.c-insp{grid-column:span 12}.c-cam{grid-column:span 12}.c-lock,.c-health{grid-column:span 6}.c-log{grid-column:span 12}}
 @media (max-width:720px){
   main{padding:10px}
   .hero{grid-template-columns:1fr;padding:18px 16px 16px 20px}
   .track{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .c-lock,.c-health,.c-log{grid-column:span 12}
+  .c-cam,.c-lock,.c-health,.c-log{grid-column:span 12}
   .btn{flex:1 1 100%}
   header{padding:8px 12px;gap:6px}
   #clock,#linkPill,#cyclePill{display:none}
@@ -138,6 +138,18 @@ canvas.wave{height:120px}
 .unknown.show{display:block}
 .labelrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .labelrow .btn{padding:8px 10px;min-height:38px;font-size:13px;flex:1 1 auto}
+
+/* camera position */
+.rig{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;align-items:center}
+@media (max-width:1100px) and (min-width:721px){.rig{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.rig svg{width:100%;height:auto;display:block}
+.rigbox{background:var(--surface-2);border-radius:10px;padding:6px;position:relative}
+.rigbox .off{position:absolute;inset:auto 8px 8px 8px;font-size:11.5px;color:var(--warning);text-align:center}
+.readout{display:grid;gap:6px}
+.readout .r{background:var(--surface-2);border-radius:10px;padding:8px 10px}
+.readout .l{font-size:11px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.6px}
+.readout .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.readout .v small{font-size:12px;color:var(--text-secondary);font-weight:500;margin-left:4px}
 
 /* interlocks */
 .checks{list-style:none;margin:0;padding:0;display:grid;gap:7px}
@@ -299,6 +311,46 @@ canvas.wave{height:120px}
         <div class="note">With a known-good tip in place, save a "good" reference. Then remove the tip and save an "empty" reference. The camera compares each inspection with them, so it can report NORMAL and NO_BIT. Every other change is left to you.</div>
         <div class="labelrow"><button class="btn" data-ref="good">Save good reference</button><button class="btn" data-ref="empty">Save empty reference</button><button class="btn" data-ref="clear">Clear</button><button class="btn" id="btnPreview">Live preview</button></div>
       </details>
+    </section>
+
+    <!-- ===================== CAMERA POSITION ===================== -->
+    <section class="card c-cam" id="cardCam">
+      <h2>Camera position (live) <span id="motionChip" class="chip mute">–</span><span class="spacer"></span><span class="small muted" id="simSpeed"></span></h2>
+      <div class="rig">
+        <div class="rigbox">
+          <svg id="rigSvg" viewBox="-130 -130 260 260" role="img" aria-label="Top view of the orbit ring with the camera position">
+            <circle r="104" fill="none" stroke="#30343d" stroke-width="14"/>
+            <path id="sweepArc" d="M 0 -104 A 104 104 0 0 1 0 104" fill="none" stroke="#338ced" stroke-opacity=".25" stroke-width="14"/>
+            <g font-size="9" fill="#9c9c9c" font-family="ui-monospace,monospace" text-anchor="middle">
+              <text x="0" y="-117">+90° park</text><text x="122" y="3">0°</text><text x="0" y="124">−90°</text>
+              <text x="-100" y="-112" text-anchor="start">camera wall</text>
+            </g>
+            <g id="tickMarks"></g>
+            <line id="targetLine" x1="0" y1="0" x2="0" y2="-104" stroke="#fbb315" stroke-dasharray="3 4" stroke-width="1.5"/>
+            <circle id="targetDot" r="5" fill="none" stroke="#fbb315" stroke-width="2"/>
+            <path id="fov" fill="#338ced" fill-opacity=".14"/>
+            <circle r="16" fill="#20232a" stroke="#6f737b"/>
+            <polygon points="0,-9 4,0 0,9 -4,0" fill="#efefef"/>
+            <text y="30" text-anchor="middle" font-size="8.5" fill="#9c9c9c">bit</text>
+            <g id="camGlyph"><rect x="-11" y="-8" width="22" height="16" rx="3" fill="#338ced" stroke="#191919" stroke-width="2"/><circle cx="-11" cy="0" r="4" fill="#efefef"/></g>
+          </svg>
+          <div class="off" id="motionOff" hidden>Motion disabled in firmware: the camera is fixed. The angle shown is the assumed park position.</div>
+        </div>
+        <div class="readout">
+          <div class="r"><div class="l">Orbit angle</div><div class="v"><span id="orbitDeg">–</span><small>→ <span id="targetDeg">–</span></small></div></div>
+          <div class="r"><div class="l">Focus servo angle</div>
+            <svg viewBox="-68 -56 136 66" style="width:100%;max-width:200px;display:block">
+              <path d="M -48 0 A 48 48 0 0 1 48 0" fill="none" stroke="#30343d" stroke-width="8"/>
+              <path id="focusSweep" fill="none" stroke="#338ced" stroke-opacity=".35" stroke-width="8"/>
+              <line id="servoHorn" x1="0" y1="0" x2="0" y2="-42" stroke="#efefef" stroke-width="4" stroke-linecap="round"/>
+              <circle r="6" fill="#20232a" stroke="#9c9c9c"/>
+              <text x="-52" y="9" font-size="8" fill="#9c9c9c">0°</text><text x="44" y="9" font-size="8" fill="#9c9c9c">180°</text>
+            </svg>
+            <div class="v" style="margin-top:-4px"><span id="focusDeg">–</span></div></div>
+          <div class="r"><div class="l">Camera</div><div style="font-size:14px;font-weight:700" id="camWhere">–</div></div>
+        </div>
+      </div>
+      <div class="note">Angles are the commanded positions sent to the stepper and servo. There is no encoder or homing switch, so a skipped step would not show here.</div>
     </section>
 
     <!-- ===================== INTERLOCKS ===================== -->
@@ -513,9 +565,9 @@ function renderTrack(){
 
 function renderFocus(){
   const s = S.tel.state;
-  const map = {RUNNING:"cardVib", SPINDOWN:"cardVib", INSPECTING:"cardInsp", RESULT_REVIEW:"cardInsp", AWAIT_REPLACEMENT:"cardInsp",
-               VERIFYING:"cardInsp", READY_TO_RESTART:"cardLock", AWAIT_ARM_DOWN:"cardLock", RETURN_HOME:"cardLock", FAULT_LOCKOUT:"cardHealth"};
-  for (const id of ["cardVib","cardInsp","cardLock","cardHealth"]) $(id).classList.toggle("focus", map[s]===id);
+  const map = {RUNNING:"cardVib", SPINDOWN:"cardVib", INSPECTING:"cardCam", RESULT_REVIEW:"cardInsp", AWAIT_REPLACEMENT:"cardInsp",
+               VERIFYING:"cardCam", READY_TO_RESTART:"cardLock", AWAIT_ARM_DOWN:"cardLock", RETURN_HOME:"cardCam", FAULT_LOCKOUT:"cardHealth"};
+  for (const id of ["cardVib","cardInsp","cardCam","cardLock","cardHealth"]) $(id).classList.toggle("focus", map[s]===id);
 }
 
 function renderInspection(){
@@ -617,7 +669,7 @@ function renderVib(){
 }
 
 function renderTel(prev){
-  renderHeader(); renderHero(); renderTrack(); renderFocus(); renderInspection(); renderLocks(); renderHealth();
+  renderHeader(); renderHero(); renderTrack(); renderFocus(); renderInspection(); renderCam(); renderLocks(); renderHealth();
   if (prev !== S.tel.state && S.tel.state==="RUNNING") $("overlay").classList.remove("show");
 }
 function renderAll(){ renderTel(); renderVib(); renderLog(); drawWave(); }
@@ -690,6 +742,47 @@ function drawWave(){
   d.forEach((v,i) => { const x = 40 + (W-44)*i/(d.length-1), y = H - (v-mn)/(mx-mn)*H; i?g.lineTo(x,y):g.moveTo(x,y); }); g.stroke();
 }
 new ResizeObserver(drawWave).observe($("chartWave"));
+
+// ---------- camera position (animated between telemetry updates) ----------
+const POSE = { orbit:90, focus:90, shownOrbit:90, shownFocus:90, trail:[] };
+const pt = (deg, r) => { const a = deg*Math.PI/180; return [r*Math.cos(a), -r*Math.sin(a)]; };  // 0 deg = +X, +90 = up
+(function ticks(){ let h=""; for (let d=-90; d<=90; d+=15){ const [x1,y1]=pt(d,96), [x2,y2]=pt(d,112);
+  h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#4a4f59" stroke-width="${d%45?1:2}"/>`; } $("tickMarks").innerHTML = h; })();
+function renderCam(){
+  const t = S.tel, mask = t.motion_mask ?? 0;
+  if (t.angle != null) POSE.orbit = +t.angle;
+  if (t.focus != null) POSE.focus = +t.focus;
+  POSE.target = t.target != null ? +t.target : POSE.orbit;
+  const moving = !!t.moving;
+  chip($("motionChip"), mask===0 ? "FIXED" : (moving ? "MOVING" : "AT REST"), mask===0 ? "mute" : (moving ? "info" : "good"));
+  $("motionOff").hidden = mask !== 0 || t.angle == null;
+  $("simSpeed").textContent = t.sim_speed ? `SIMULATED · ${t.sim_speed}× speed` : (t.pose_age_ms > 5000 && t.pose_age_ms < 4e9 ? "pose stale" : "");
+  $("targetDeg").textContent = POSE.target!=null ? `${Math.round(POSE.target)}°` : "–";
+  const where = Math.abs(POSE.orbit-90) < 2 ? "Home (parked by the box)" : (Math.abs(POSE.orbit) < 2 ? "At inspection position" : "Between positions");
+  $("camWhere").textContent = t.angle == null ? "no position reported" : where + (!(mask&2) ? " · fixed focus" : "");
+  const [tx,ty] = pt(POSE.target ?? 90, 104);
+  $("targetLine").setAttribute("x2", tx); $("targetLine").setAttribute("y2", ty);
+  $("targetDot").setAttribute("cx", tx); $("targetDot").setAttribute("cy", ty);
+  $("targetLine").style.display = $("targetDot").style.display = (moving && Math.abs(POSE.target-POSE.orbit) > 1) ? "" : "none";
+  const a = (d) => pt(d, 48).map(v => v.toFixed(1));
+  const [x1,y1] = a(180-60), [x2,y2] = a(180-120);  // servo 0 deg on the left, 180 on the right
+  $("focusSweep").setAttribute("d", `M ${x1} ${y1} A 48 48 0 0 1 ${x2} ${y2}`);
+}
+function animatePose(){
+  const k = 0.18;
+  POSE.shownOrbit += (POSE.orbit - POSE.shownOrbit) * k;
+  POSE.shownFocus += (POSE.focus - POSE.shownFocus) * k;
+  const d = POSE.shownOrbit, [cx,cy] = pt(d, 104);
+  $("camGlyph").setAttribute("transform", `translate(${cx.toFixed(2)} ${cy.toFixed(2)}) rotate(${(-d).toFixed(2)})`);
+  const [lx,ly] = pt(d+90, 20), [rx,ry] = pt(d-90, 20), [ox,oy] = pt(d, 92);
+  $("fov").setAttribute("d", `M ${ox.toFixed(1)} ${oy.toFixed(1)} L ${lx.toFixed(1)} ${ly.toFixed(1)} L ${rx.toFixed(1)} ${ry.toFixed(1)} Z`);
+  $("orbitDeg").textContent = S.tel.angle == null ? "–" : `${Math.round(POSE.shownOrbit)}°`;
+  const f = POSE.shownFocus, [hx,hy] = pt(180-f, 42);
+  $("servoHorn").setAttribute("x2", hx.toFixed(1)); $("servoHorn").setAttribute("y2", hy.toFixed(1));
+  $("focusDeg").textContent = S.tel.focus == null ? "–" : `${Math.round(f)}°` + ((S.tel.motion_mask??0)&2 ? "" : " (servo disabled)");
+  requestAnimationFrame(animatePose);
+}
+requestAnimationFrame(animatePose);
 
 // ---------- misc ----------
 $("btnLearn").onclick = () => { if (confirm("Treat the next drilling cycle(s) as HEALTHY baseline data? Only do this with a known-good tip.")) cmd("learn_baseline"); };

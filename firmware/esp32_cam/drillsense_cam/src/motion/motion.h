@@ -11,6 +11,9 @@ namespace ds {
 
 class CameraMotion {
  public:
+  // Called ~every 100 ms while moving and once when a move ends (live pose for the dashboard).
+  typedef void (*ProgressFn)(int16_t orbit_deg, int16_t focus_deg, int16_t target_deg, bool moving);
+  void setProgress(ProgressFn fn) { progress_ = fn; }
   void begin();
   bool enabled() const;
   MotionStatus moveToInspection(int16_t& angle_out);
@@ -18,10 +21,16 @@ class CameraMotion {
   MotionStatus moveOrbitTo(int16_t deg);
   void setFocus(int deg);
   int16_t angle() const { return orbit_deg_; }
+  int16_t focus() const { return focus_deg_; }
+  uint8_t enabledMask() const;
   void release();  // de-energise stepper coils (they get hot)
 
  private:
   void stepOnce(int dir);
+  void report(int16_t target, bool moving, bool force);
+  ProgressFn progress_ = nullptr;
+  int16_t focus_deg_ = 90;
+  uint32_t last_report_ms_ = 0;
   int16_t orbit_deg_ = 90;
   long pos_steps_ = 0;  // relative to home
   int phase_ = 0;

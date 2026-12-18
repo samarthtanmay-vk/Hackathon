@@ -195,7 +195,7 @@ static void emitTelemetry() {
       "\"cycle\":%u,\"motor_cmd\":%d,\"relay_driven\":%d,\"relay_enabled\":%d,\"fault\":\"%s\",\"vib\":\"%s\","
       "\"sensor_ok\":%d,\"mpu_who\":%u,\"fs\":%.1f,\"fifo_ovf\":%lu,\"i2c_err\":%lu,"
       "\"cam_link\":%d,\"cam_flags\":%u,\"cam_phase\":\"%s\",\"cam_crc_err\":%lu,\"cam_resends\":%lu,\"cam_fail\":%u,"
-      "\"motion\":%u,\"angle\":%d,"
+      "\"motion\":%u,\"angle\":%d,\"focus\":%d,\"target\":%d,\"moving\":%d,\"motion_mask\":%u,\"pose_age_ms\":%lu,"
       "\"label\":\"%s\",\"source\":%u,\"conf\":%u,\"image_id\":%u,\"has_image\":%d,\"quality\":%u,\"sharp\":%u,"
       "\"bright\":%u,\"diff\":%u,\"tip_verified\":%d,\"camera_home\":%d,\"arm_down\":%d,\"dash_ok\":%d,"
       "\"btn_ok\":%d,\"stop_confirmed\":%d,\"retry_needed\":%d,\"attempt\":%u,\"baseline\":%d,\"learning\":%d,"
@@ -205,7 +205,8 @@ static void emitTelemetry() {
       vibStatusName(mpu.healthy() ? last_anom.status : VibStatus::SENSOR_FAULT), fsm.sensorOk(), mpu.whoAmI(),
       last_feat.sample_rate_hz, (unsigned long)mpu.fifoOverflows(), (unsigned long)mpu.i2cErrors(),
       cam.linkUp(now), cam.cameraFlags(), camPhaseName(cam.phase()), (unsigned long)cam.crcErrors(),
-      (unsigned long)cam.resends(), cam.lastFailReason(), static_cast<unsigned>(cam.lastMotion()), cam.lastAngle(),
+      (unsigned long)cam.resends(), cam.lastFailReason(), static_cast<unsigned>(cam.lastMotion()), cam.lastAngle(), cam.pose().focus_deg, cam.pose().target_deg,
+      cam.pose().moving, cam.pose().enabled_mask, (unsigned long)(cam.hasPose() ? cam.poseAgeMs(now) : 0xFFFFFFFFUL),
       labelName(fsm.lastLabel()), static_cast<unsigned>(fsm.lastSource()), cr.confidence_pct, im.image_id,
       cam.hasImage(), static_cast<unsigned>(im.quality), im.sharpness, im.brightness, cr.diff_score,
       fsm.tipVerified(), fsm.cameraHome(), fsm.armDownConfirmed(), fsm.dashRestartOk(now), fsm.buttonRestartOk(now),

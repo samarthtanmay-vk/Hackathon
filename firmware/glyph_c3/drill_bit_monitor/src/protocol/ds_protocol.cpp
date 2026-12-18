@@ -62,6 +62,17 @@ bool getMotionReply(const Frame& f, MotionReply& p) {
   p.status = static_cast<MotionStatus>(f.payload[0]); p.angle_deg = static_cast<int16_t>(r16(f.payload + 1)); return true;
 }
 
+void putMotionProgress(Frame& f, const MotionProgress& p) {
+  w16(f.payload, static_cast<uint16_t>(p.orbit_deg)); w16(f.payload + 2, static_cast<uint16_t>(p.focus_deg));
+  w16(f.payload + 4, static_cast<uint16_t>(p.target_deg)); f.payload[6] = p.moving; f.payload[7] = p.enabled_mask; f.len = 8;
+}
+bool getMotionProgress(const Frame& f, MotionProgress& p) {
+  if (f.len < 8) return false;
+  p.orbit_deg = static_cast<int16_t>(r16(f.payload)); p.focus_deg = static_cast<int16_t>(r16(f.payload + 2));
+  p.target_deg = static_cast<int16_t>(r16(f.payload + 4)); p.moving = f.payload[6]; p.enabled_mask = f.payload[7];
+  return p.focus_deg >= 0 && p.focus_deg <= 180 && p.orbit_deg >= -180 && p.orbit_deg <= 180;
+}
+
 void putImageCaptured(Frame& f, const ImageCaptured& p) {
   w16(f.payload, p.image_id); w32(f.payload + 2, p.jpeg_len); f.payload[6] = static_cast<uint8_t>(p.quality);
   w16(f.payload + 7, p.sharpness); f.payload[9] = p.brightness; f.len = 10;
@@ -104,11 +115,12 @@ const char* msgTypeName(MsgType t) {
     case MsgType::SERVO_POSITIONED: return "SERVO_POSITIONED";
     case MsgType::ERROR: return "ERROR";
     case MsgType::PING: return "PING";
+    case MsgType::MOTION_PROGRESS: return "MOTION_PROGRESS";
   }
   return "?";
 }
 
-static bool knownType(uint8_t t) { return t >= 0x01 && t <= 0x09; }
+static bool knownType(uint8_t t) { return t >= 0x01 && t <= 0x0A; }
 
 bool Parser::feed(uint8_t b) {
   switch (state_) {

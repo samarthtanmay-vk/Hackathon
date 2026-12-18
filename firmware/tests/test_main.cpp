@@ -420,6 +420,21 @@ TEST(vision_reference_compare) {
   CHECK(v.label == BitLabel::UNKNOWN && v.source == ResultSource::NONE);  // no references
 }
 
+TEST(camsession_motion_progress_is_info_only) {
+  Wire w; CameraSession s; s.begin(&Wire::cb, &w);
+  s.requestInspection(InspectMode::FAULT_INSPECTION, 7, 1, 0);
+  Frame req = parseOne(w.sent.back());
+  Frame p{}; putMotionProgress(p, {45, 100, 0, 1, 3});
+  reply(s, MsgType::MOTION_PROGRESS, 7, req.seq, &p, 50);
+  CHECK(s.hasPose() && s.pose().orbit_deg == 45 && s.pose().focus_deg == 100 && s.pose().moving == 1);
+  CHECK(s.phase() == CamPhase::WAIT_POSITION);  // progress never counts as positioned
+  Event e{};
+  CHECK(!s.popEvent(e));
+  putMotionProgress(p, {45, 200, 0, 1, 3});      // focus 200 deg is invalid
+  reply(s, MsgType::MOTION_PROGRESS, 7, req.seq, &p, 60);
+  CHECK(s.pose().focus_deg == 100);
+}
+
 int main() {
   RUN(protocol_roundtrip);
   RUN(protocol_crc_known_vector);
@@ -447,6 +462,7 @@ int main() {
   RUN(camsession_resend_then_fail);
   RUN(camsession_home_skipped_counts_as_done);
   RUN(camsession_link_status);
+  RUN(camsession_motion_progress_is_info_only);
   RUN(vision_quality_gates);
   RUN(vision_reference_compare);
   printf("\n%d checks passed, %d failed\n", g_pass, g_fail);

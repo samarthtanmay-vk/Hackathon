@@ -85,6 +85,11 @@ void CameraSession::onFrame(const Frame& f, uint32_t now) {
     if (getCameraReady(f, r)) { seen_ready_ = true; last_ready_ms_ = now; flags_ = r.flags; }
     return;
   }
+  if (f.type == MsgType::MOTION_PROGRESS) {  // informational: never advances a request
+    MotionProgress mp{};
+    if (getMotionProgress(f, mp)) { pose_ = mp; has_pose_ = true; pose_ms_ = now; last_angle_ = mp.orbit_deg; }
+    return;
+  }
   if (phase_ == CamPhase::IDLE || f.cycle_id != cycle_ || f.seq != seq_) { ++stale_; return; }
   got_reply_ = true;
   last_ready_ms_ = now;  // any valid reply proves the link

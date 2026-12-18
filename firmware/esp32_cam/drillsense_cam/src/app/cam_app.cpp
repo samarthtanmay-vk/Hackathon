@@ -75,6 +75,14 @@ static void sendFrame(MsgType t, uint16_t cycle, uint8_t seq, const Frame* pl, b
   if (remember && replay_n < 4) { memcpy(replay_buf[replay_n], buf, n); replay_len[replay_n++] = n; }
 }
 
+static uint16_t motion_cycle = 0;
+static uint8_t motion_seq = 0;
+static void onMotionProgress(int16_t orbit, int16_t focus, int16_t target, bool moving) {
+  Frame p{};
+  putMotionProgress(p, {orbit, focus, target, static_cast<uint8_t>(moving), motion.enabledMask()});
+  sendFrame(MsgType::MOTION_PROGRESS, motion_cycle, motion_seq, &p, false);
+}
+
 static uint8_t flags() {
   uint8_t f = 0;
   if (camera_ok) f |= kCamFlagCameraOk;
@@ -216,6 +224,7 @@ static void onFrame(const Frame& f) {
     case MsgType::PING:
       putCameraReady(p, {kProtocolVersion, flags()});
       sendFrame(MsgType::CAMERA_READY, f.cycle_id, f.seq, &p, false);
+      onMotionProgress(motion.angle(), motion.focus(), motion.angle(), false);  // keep the dashboard pose fresh
       return;
     case MsgType::INSPECTION_REQUEST:
     case MsgType::SERVO_HOME: {
@@ -225,6 +234,7 @@ static void onFrame(const Frame& f) {
         return;
       }
       have_last = true; last_cycle = f.cycle_id; last_seq = f.seq;
+      motion_cycle = f.cycle_id; motion_seq = f.seq;
       if (f.type == MsgType::SERVO_HOME) {
         replay_n = 0;
         MotionReply mr{};
@@ -256,10 +266,10 @@ static void cors() { http.sendHeader("Access-Control-Allow-Origin", "*"); http.s
 static void httpStatus() {
   char b[400];
   snprintf(b, sizeof b,
-           "{\"fw\":\"" DS_CAM_FW_VERSION "\",\"camera_ok\":%d,\"motion_enabled\":%d,\"angle\":%d,\"image_id\":%u,"
+           "{\"fw\":\"" DS_CAM_FW_VERSION "\",\"camera_ok\":%d,\"motion_enabled\":%d,\"angle\":%d,\"focus\":%d,\"image_id\":%u,"
            "\"jpeg_len\":%u,\"brightness\":%u,\"sharpness\":%u,\"quality\":%u,\"label\":\"%s\",\"diff_good\":%u,"
            "\"diff_empty\":%u,\"ref_good\":%d,\"ref_empty\":%d,\"rssi\":%d}",
-           camera_ok, motion.enabled(), motion.angle(), image_id, (unsigned)last_jpeg_len, last_metrics.brightness,
+           camera_ok, motion.enabled(), motion.angle(), motion.focus(), image_id, (unsigned)last_jpeg_len, last_metrics.brightness,
            last_metrics.sharpness, (unsigned)last_metrics.quality, labelName(last_verdict.label), last_verdict.diff_good,
            last_verdict.diff_empty, ref_good != nullptr, ref_empty != nullptr, WiFi.RSSI());
   cors();
@@ -302,6 +312,7 @@ void camSetup() {
   ledcAttach(PIN_FLASH_LED, 5000, 8);
   ledcWrite(PIN_FLASH_LED, 0);
 #endif
+  motion.setProgress(&onMotionProgress);
   motion.begin();
   camera_ok = initCamera();
   if (LittleFS.begin(true)) {

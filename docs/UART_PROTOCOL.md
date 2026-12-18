@@ -31,7 +31,8 @@ because both chips print ROM boot logs on these exact pins at every reset.
 | SERVO_HOME | 0x06 | C3→CAM request (no payload); CAM→C3 reply: status u8, angle i16 |
 | SERVO_POSITIONED | 0x07 | CAM→C3 | status u8 (0 OK, 1 SKIPPED_MOTION_DISABLED, 2 FAILED), angle i16 |
 | ERROR | 0x08 | either | code u8 |
-| PING | 0x09 | C3→CAM | none; the CAM answers CAMERA_READY |
+| PING | 0x09 | C3→CAM | none; the CAM answers CAMERA_READY (and a MOTION_PROGRESS with the resting pose) |
+| MOTION_PROGRESS | 0x0A | CAM→C3 | orbit_deg i16, focus_deg i16, target_deg i16, moving u8, enabled_mask u8 (1 stepper, 2 focus servo). Sent about every 100 ms while moving and once at the end. **Informational only: it never counts as "positioned".** The angles are commanded and open-loop. |
 
 Labels: 0 NORMAL, 1 WORN_OUT, 2 BROKEN, 3 NO_BIT, 4 UNKNOWN.
 Sources: 0 none, 1 reference compare, 2 on-board model, 3 host model, 4 operator.
