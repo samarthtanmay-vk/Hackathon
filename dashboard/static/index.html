@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111317">
 <title>DrillSense · Operator Dashboard</title>
+<meta name="claude:search" content="Operator dashboard for DrillSense, a drill-bit vibration monitor with camera inspection. Shows the machine state, the next operator action, live vibration charts, the camera orbit position and focus servo angle, tip inspection results, restart interlocks and a fault log. Dark industrial control-panel look; the demo runs a built-in simulator.">
 <style>
 :root{
   color-scheme: dark;
@@ -401,11 +402,13 @@ canvas.wave{height:120px}
 </div>
 <div class="toast" id="toast"></div>
 
+<!--STANDALONE_SIM-->
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+const ask = (q) => { if (window.DSStandalone) return true; try { return confirm(q); } catch(e) { return true; } };  // sandboxed demo pages block confirm()
 const S = { tel:{}, feats:[], events:[], wave:[], source:"none", link:false, filter:"faults",
-            voice: localStorage.getItem("ds_voice")==="1", notif:false, lastImageId:-1, lastAnnounce:0 };
+            voice: (() => { try { return localStorage.getItem("ds_voice")==="1"; } catch(e) { return false; } })(), notif:false, lastImageId:-1, lastAnnounce:0 };
 
 // ---------- state metadata ----------
 const STATES = {
@@ -449,6 +452,7 @@ function actionsFor(t){
 
 // ---------- networking ----------
 async function cmd(c, extra={}){
+  if (window.DSStandalone) { window.DSStandalone.cmd(c, extra); return; }
   try{
     const r = await fetch("/api/cmd",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd:c,...extra})});
     const j = await r.json();
@@ -456,6 +460,7 @@ async function cmd(c, extra={}){
   }catch(e){ toast("Server unreachable"); }
 }
 function connect(){
+  if (window.DSStandalone) { window.DSStandalone.start(onMsg); return; }
   const es = new EventSource("/events");
   es.onmessage = (ev) => { try{ onMsg(JSON.parse(ev.data)); }catch(e){} };
   es.onerror = () => { setLink(false, "dashboard server unreachable"); };
@@ -496,7 +501,7 @@ function announce(m){
 }
 $("ovClose").onclick = () => $("overlay").classList.remove("show");
 $("voiceBtn").onclick = () => {
-  S.voice = !S.voice; localStorage.setItem("ds_voice", S.voice?"1":"0");
+  S.voice = !S.voice; try { localStorage.setItem("ds_voice", S.voice?"1":"0"); } catch(e) {}
   if (S.voice && "speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance("Voice alerts on"));
   renderHeader();
 };
@@ -590,14 +595,15 @@ function loadImage(url){
   img.onload = () => { img.hidden=false; $("imgPh").hidden=true; const b=$("imgBadge"); b.hidden=false;
     chip(b, S.source==="sim" ? "SIMULATED" : "image #"+(S.tel.image_id??""), S.source==="sim"?"warn":"info"); };
   img.onerror = () => { img.hidden=true; $("imgPh").hidden=false; $("imgPh").innerHTML = "Image not available.<br>Start the server with --cam-url and put the ESP32-CAM on Wi-Fi."; };
-  img.src = url + "?t=" + Date.now();
+  img.src = window.DSStandalone ? window.DSStandalone.image() : url + "?t=" + Date.now();
 }
 $("btnImg").onclick = () => loadImage("/api/image");
 $("btnPreview").onclick = () => loadImage("/api/preview");
 document.querySelectorAll("[data-label]").forEach(b => b.onclick = () => {
-  if (confirm(`Record "${b.dataset.label}" as your decision for this tip?`)) cmd("label", {label:b.dataset.label});
+  if (ask(`Record "${b.dataset.label}" as your decision for this tip?`)) cmd("label", {label:b.dataset.label});
 });
 document.querySelectorAll("[data-ref]").forEach(b => b.onclick = async () => {
+  if (window.DSStandalone) { toast("Simulated: reference saved"); return; }
   const r = await fetch("/api/ref",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:b.dataset.ref})});
   toast(r.ok ? "Reference updated" : "Camera did not save the reference");
 });
@@ -785,7 +791,7 @@ function animatePose(){
 requestAnimationFrame(animatePose);
 
 // ---------- misc ----------
-$("btnLearn").onclick = () => { if (confirm("Treat the next drilling cycle(s) as HEALTHY baseline data? Only do this with a known-good tip.")) cmd("learn_baseline"); };
+$("btnLearn").onclick = () => { if (ask("Treat the next drilling cycle(s) as HEALTHY baseline data? Only do this with a known-good tip.")) cmd("learn_baseline"); };
 $("btnCancelLearn").onclick = () => cmd("cancel_baseline");
 document.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => cmd(b.dataset.sim));
 $("simOutcome").onchange = (e) => cmd("sim_camera_outcome", {label:e.target.value});

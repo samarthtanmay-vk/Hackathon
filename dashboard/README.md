@@ -3,6 +3,9 @@
 A responsive web dashboard for laptop and phone. It is a single HTML page served by a small
 Python server that talks to the GLYPH C3 over USB.
 
+## Quickest look (no install)
+Double-click `dashboard/dist/drillsense_dashboard_demo.html`. It runs the simulator inside the page, with no Python and no server. Rebuild it after editing the UI with `python tools/build_standalone_dashboard.py`.
+
 ## Run it
 ```bash
 # 1) No hardware: built-in simulator (everything is marked SIMULATED)
