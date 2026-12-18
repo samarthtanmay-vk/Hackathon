@@ -14,6 +14,17 @@
   const BLINK = { SPINDOWN: 200, AWAIT_ARM_UP: 1000, RESULT_REVIEW: 1000, AWAIT_REPLACEMENT: 1000, AWAIT_ARM_DOWN: 1000, READY_TO_RESTART: 500 };
   const LIFTED = new Set(["INSPECTING", "RESULT_REVIEW", "AWAIT_REPLACEMENT", "VERIFYING", "RETURN_HOME", "AWAIT_ARM_DOWN"]);
 
+  const MOBILE = (window.matchMedia && matchMedia("(pointer: coarse)").matches) || window.innerWidth < 760;
+  const THEMES = {
+    dark:  { clear: 0x0b0d11, fog: 0x0b0d11, floor: 0x101318, grid1: 0x22303f, grid2: 0x161c24, hemi: 0.55 },
+    light: { clear: 0xe8edf3, fog: 0xe8edf3, floor: 0xdfe5ec, grid1: 0xb9c3cf, grid2: 0xcdd5df, hemi: 0.9 },
+  };
+  // critically / under-damped spring: realistic settle for servo, arm and stepper
+  const spring = (st, key, target, w, zeta, dt) => {
+    const v = (st[key + "V"] || 0), x = st[key];
+    const acc = w * w * (target - x) - 2 * zeta * w * v;
+    st[key + "V"] = v + acc * dt; st[key] = x + st[key + "V"] * dt;
+  };
   const RING_R = 1.75, CAM_Y = 1.05;          // orbit ring radius and camera height
   const TIP_DRILL = 0.02, TIP_LIFT = CAM_Y;   // bit tip height: in the work / at the camera
 
@@ -25,17 +36,17 @@
   function buildScene() {
     const scene = new T.Scene();
     scene.fog = new T.Fog(0x0b0d11, 9, 22);
-    scene.add(new T.HemisphereLight(0x9cc8ff, 0x101216, 0.55));
+    const hemi = new T.HemisphereLight(0x9cc8ff, 0x101216, 0.55); scene.add(hemi);
     const key = new T.DirectionalLight(0xffffff, 1.0);
     key.position.set(4, 8, 5); key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.set(MOBILE ? 512 : 1024, MOBILE ? 512 : 1024); key.shadow.radius = 3;
     Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 20 });
     scene.add(key);
     const rim = new T.DirectionalLight(0x338ced, 0.6); rim.position.set(-6, 3, -4); scene.add(rim);
 
     const floor = new T.Mesh(new T.CircleGeometry(12, 64), mat(0x101318, { roughness: 0.95 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.62; floor.receiveShadow = true; scene.add(floor);
-    const grid = new T.GridHelper(24, 48, 0x22303f, 0x161c24); grid.position.y = -0.615; scene.add(grid);
+    let grid = new T.GridHelper(24, 48, 0x22303f, 0x161c24); grid.position.y = -0.615; scene.add(grid);
 
     // acrylic base plate + work block
     const plate = box(6.2, 0.1, 5.2, mat(0xbfe3ff, { transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0 }));
@@ -57,7 +68,10 @@
     const shank = cyl(0.07, 0.07, 0.42, bitMat); shank.position.y = -0.5; spin.add(shank);
     const tip = new T.Mesh(new T.ConeGeometry(0.11, 0.26, 4), bitMat); tip.rotation.x = Math.PI; tip.position.y = -0.84; spin.add(tip);
     const head = cyl(0.17, 0.12, 0.08, bitMat); head.position.y = -0.31; spin.add(head);
-    shadow(arm);
+    // spinning blur disc: real bits look like a translucent cone/disc at speed
+    const blurMat = new T.MeshBasicMaterial({ color: 0xdfe6ee, transparent: true, opacity: 0, depthWrite: false });
+    const blur = new T.Mesh(new T.CylinderGeometry(0.16, 0.05, 0.7, 24, 1, true), blurMat); blur.position.y = -0.62; arm.add(blur);
+    shadow(arm); blur.castShadow = false;
     const ARM_TO_TIP = 0.58 + 0.97;  // arm origin to bit tip
 
     // orbit ring on posts, camera carriage, focus servo
@@ -100,12 +114,13 @@
     const chips = new T.Points(chipGeo, new T.PointsMaterial({ color: 0xd9b48a, size: 0.05, transparent: true, opacity: 0.9 }));
     scene.add(chips);
 
-    return { scene, arm, spin, tip, head, shank, bitMat, camRig, horn, fov, fovMat, flash, flashLight, led, ledMat, ledLight, shell, shocks, chips, chipPos, chipVel, chipLife, N, ARM_TO_TIP, btn };
+    return { scene, hemi, floor, getGrid: () => grid, setGrid: (g) => { scene.remove(grid); grid = g; scene.add(g); }, blur, blurMat, arm, spin, tip, head, shank, bitMat, camRig, horn, fov, fovMat, flash, flashLight, led, ledMat, ledLight, shell, shocks, chips, chipPos, chipVel, chipLife, N, ARM_TO_TIP, btn };
   }
 
   function makeRenderer(el) {
-    const r = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const r = new T.WebGLRenderer({ antialias: !MOBILE || (window.devicePixelRatio || 1) < 2, alpha: false, powerPreference: "high-performance" });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, MOBILE ? 1.5 : 2));
+    r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
     r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
     r.outputEncoding = T.sRGBEncoding;
     r.setClearColor(0x0b0d11);
@@ -126,17 +141,32 @@
           this.r2 = makeRenderer(camEl);
           this.camView = new T.PerspectiveCamera(42, 4 / 3, 0.05, 30);
         }
-        this.st = { tel: {}, rms: 0, spinV: 0, armY: TIP_DRILL + this.s.ARM_TO_TIP, angle: 90, focus: 90, shake: 0, shockT: -9, lastState: "" };
+        this.st = { tel: {}, rms: 0, dom: 30, spinV: 0, armY: TIP_DRILL + this.s.ARM_TO_TIP, angle: 90, angleV: 0, focus: 90, shake: 0, shockT: -9, lastState: "", phase: 0 };
+        this.visible = true;
+        if ("IntersectionObserver" in window) new IntersectionObserver((es) => { this.visible = es.some((e) => e.isIntersecting); }).observe(mainEl);
+        this.frameN = 0;
         this.bindControls(mainEl);
         const ro = new ResizeObserver(() => this.resize()); ro.observe(mainEl); if (camEl) ro.observe(camEl);
         this.resize();
         this.clock = new T.Clock();
-        const loop = () => { this.frame(); requestAnimationFrame(loop); };
+        let last = 0;
+        const loop = (ts) => {
+          requestAnimationFrame(loop);
+          if (document.hidden) return;
+          if (MOBILE && ts - last < 30) return;          // ~30 fps on phones: smooth, cool and battery friendly
+          last = ts; this.frame();
+        };
         requestAnimationFrame(loop);
         return true;
       } catch (e) { console.warn("3D view disabled:", e); return false; }
     },
     setCamViewVisible(v) { this.camVisible = v; },
+    setTheme(name) {
+      const th = THEMES[name] || THEMES.dark, s = this.s; if (!s) return;
+      for (const r of [this.r, this.r2]) if (r) r.setClearColor(th.clear);
+      s.scene.fog.color.setHex(th.fog); s.floor.material.color.setHex(th.floor); s.hemi.intensity = th.hemi;
+      const g = new T.GridHelper(24, 48, th.grid1, th.grid2); g.position.y = -0.615; s.setGrid(g);
+    },
     resize() {
       const w = this.mainEl.clientWidth, h = this.mainEl.clientHeight;
       if (w && h) { this.r.setSize(w, h); this.view.aspect = w / h; this.view.updateProjectionMatrix(); }
@@ -154,6 +184,7 @@
     update(tel, feat) {
       this.st.tel = tel || {};
       if (feat && feat.rms != null) this.st.rms = feat.rms;
+      if (feat && feat.dom) this.st.dom = feat.dom;
       if (tel && tel.state !== this.st.lastState) {
         if (tel.state === "SPINDOWN" || tel.state === "FAULT_LOCKOUT") this.st.shockT = this.clock ? this.clock.elapsedTime : 0;
         this.st.lastState = tel.state;
@@ -166,14 +197,25 @@
 
       // spindle: spin up / coast down (inertia), shake with the measured vibration
       const on = !!t.motor_cmd;
-      st.spinV = on ? ease(st.spinV, 26, 2.2) : ease(st.spinV, 0, 0.9);
-      s.spin.rotation.y += st.spinV * dt;
-      const amp = Math.min(0.06, (st.rms || 0) * 0.35) * (st.spinV > 1 ? 1 : 0.2);
-      const jx = reduce ? 0 : (Math.random() - 0.5) * amp, jz = reduce ? 0 : (Math.random() - 0.5) * amp;
+      // DC motor: torque falls with speed on spin-up (fast start, slow approach); coast-down is friction-limited
+      const VMAX = 34;
+      if (on) st.spinV += (VMAX - st.spinV) * 3.2 * dt;
+      else st.spinV = Math.max(0, st.spinV - (0.9 + st.spinV * 0.55) * dt);
+      s.spin.rotation.y -= st.spinV * dt;
+      const speed = st.spinV / VMAX;
+      s.blurMat.opacity = Math.max(0, (speed - 0.35)) * 0.32;
+      s.blur.rotation.y += st.spinV * dt * 0.5;
+      // vibration: smooth multi-tone shake at a rate tied to the measured frequency, size from measured RMS
+      st.phase += dt * (6 + Math.min(st.dom || 30, 120) * 0.12) * (0.4 + speed);
+      const amp = reduce ? 0 : Math.min(0.05, (st.rms || 0) * 0.3) * Math.min(1, 0.15 + speed);
+      const ph = st.phase;
+      const jx = amp * (Math.sin(ph * 6.1) * 0.6 + Math.sin(ph * 13.7 + 1.3) * 0.3 + Math.sin(ph * 29.3) * 0.1);
+      const jz = amp * (Math.cos(ph * 5.3 + 0.7) * 0.6 + Math.sin(ph * 17.9) * 0.3 + Math.cos(ph * 31.1) * 0.1);
+      s.arm.rotation.z = jx * 0.6; s.arm.rotation.x = jz * 0.6;
 
       // arm lifts the bit to camera height for inspection
       const tipY = LIFTED.has(t.state) ? TIP_LIFT : TIP_DRILL;
-      st.armY = ease(st.armY, tipY + s.ARM_TO_TIP, 1.6);
+      spring(st, "armY", tipY + s.ARM_TO_TIP, 3.2, 0.82, dt);
       s.arm.position.set(jx, st.armY, jz);
 
       // tip condition shown on the model
@@ -184,10 +226,17 @@
       s.bitMat.color.set(showDamage && lab === "WORN_OUT" ? 0xa8946f : 0xc9ced6);
 
       // camera on the orbit ring (+90 = park by the camera wall, 0 = +X)
-      if (t.angle != null) st.angle = ease(st.angle, +t.angle, 8);
-      if (t.focus != null) st.focus = ease(st.focus, +t.focus, 10);
+      if (t.angle != null) {
+        const err = +t.angle - st.angle, VM = 40, AM = 120;              // deg/s, deg/s^2 (display only)
+        const want = Math.sign(err) * Math.min(VM, Math.sqrt(2 * AM * Math.abs(err)));
+        st.angleV += Math.max(-AM * dt, Math.min(AM * dt, want - st.angleV));
+        st.angle += st.angleV * dt;
+        if (Math.abs(err) < 0.05 && Math.abs(st.angleV) < 1) { st.angle = +t.angle; st.angleV = 0; }
+      }
+      if (t.focus != null) spring(st, "focus", +t.focus, 16, 0.38, dt);
+      const stepJudder = Math.abs(st.angleV) > 1 && !reduce ? Math.sin(now * 260) * 0.004 : 0;
       const a = st.angle * Math.PI / 180;
-      s.camRig.position.set(Math.cos(a) * RING_R, CAM_Y, -Math.sin(a) * RING_R);
+      s.camRig.position.set(Math.cos(a) * RING_R, CAM_Y + stepJudder, -Math.sin(a) * RING_R);
       s.camRig.lookAt(0, CAM_Y, 0);
       s.horn.rotation.y = (st.focus - 90) * Math.PI / 180;
       const bitTipWorld = st.armY - s.ARM_TO_TIP;
@@ -198,7 +247,9 @@
       const inspecting = t.state === "INSPECTING" || t.state === "VERIFYING";
       s.fovMat.opacity = ease(s.fovMat.opacity, inspecting ? 0.2 : 0.06, 4);
       const flashOn = inspecting && t.cam_phase === "WAIT_CAPTURE";
-      s.flashLight.intensity = ease(s.flashLight.intensity, flashOn ? 1.4 : 0, 8);
+      const strobe = flashOn ? ((now % 1.2) < 0.08 || ((now % 1.2) > 0.16 && (now % 1.2) < 0.22) ? 2.2 : 0.15) : 0;
+      s.flashLight.intensity = ease(s.flashLight.intensity, strobe, 30);
+      s.flash.material.color.setScalar(0.4 + Math.min(1, s.flashLight.intensity));
 
       // status LED (same colours and blink rates as the firmware)
       const col = LED[t.state] ?? 0x888888, per = BLINK[t.state];
@@ -220,14 +271,16 @@
       for (let i = 0; i < s.N; i++) {
         if (s.chipLife[i] <= 0) {
           if (cutting && Math.random() < 0.25) {
-            const th = Math.random() * Math.PI * 2, sp = 1.2 + Math.random() * 1.4;
+            const th = Math.random() * Math.PI * 2, sp = 0.8 + Math.random() * 1.2, tg = 1.4 + Math.random() * 1.2;
             s.chipPos.set([Math.cos(th) * 0.12, 0.03, Math.sin(th) * 0.12], i * 3);
-            s.chipVel.set([Math.cos(th) * sp, 1.2 + Math.random() * 1.5, Math.sin(th) * sp], i * 3);
+            // radial + tangential (spin direction) throw, like real swarf
+            s.chipVel.set([Math.cos(th) * sp + Math.sin(th) * tg, 0.8 + Math.random() * 1.4, Math.sin(th) * sp - Math.cos(th) * tg], i * 3);
             s.chipLife[i] = 0.6 + Math.random() * 0.5;
           } else { s.chipPos[i * 3 + 1] = -10; continue; }
         }
         s.chipLife[i] -= dt;
-        s.chipVel[i * 3 + 1] -= 6 * dt;
+        s.chipVel[i * 3 + 1] -= 9.8 * 0.7 * dt;
+        s.chipVel[i * 3] *= (1 - 0.8 * dt); s.chipVel[i * 3 + 2] *= (1 - 0.8 * dt);   // air drag
         for (let k = 0; k < 3; k++) s.chipPos[i * 3 + k] += s.chipVel[i * 3 + k] * dt;
         if (s.chipPos[i * 3 + 1] < 0) { s.chipPos[i * 3 + 1] = 0.005; s.chipVel[i * 3] *= 0.5; s.chipVel[i * 3 + 2] *= 0.5; s.chipVel[i * 3 + 1] = 0; }
       }
@@ -240,10 +293,11 @@
       const ty = 0.7;
       this.view.position.set(Math.sin(o.yaw) * Math.cos(o.pitch) * o.dist, ty + Math.sin(o.pitch) * o.dist, Math.cos(o.yaw) * Math.cos(o.pitch) * o.dist);
       this.view.lookAt(0, ty, 0);
-      this.r.render(s.scene, this.view);
+      if (this.visible) this.r.render(s.scene, this.view);
 
       // what the ESP32-CAM sees (simulated view)
-      if (this.r2 && this.camVisible) {
+      this.frameN++;
+      if (this.r2 && this.camVisible && (!MOBILE || this.frameN % 2 === 0)) {
         const p = new T.Vector3(); s.camRig.getWorldPosition(p);
         const dir = new T.Vector3(-p.x, 0, -p.z).normalize();
         this.camView.position.copy(p).addScaledVector(dir, 0.2);

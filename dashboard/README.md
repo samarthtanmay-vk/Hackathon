@@ -39,17 +39,16 @@ double-click to reset. It honours "reduce motion".
 
 
 ## What's on screen, by priority
-1. **NOW panel (top).** The current state in large text, the single thing the operator must do next,
-   and only the buttons that are valid right now. The motor status shows ON / OFF / ON (dry run).
-2. **Workflow track.** The 9 stages from Ready to Restart, with the current one highlighted.
-3. **Stage:** the live 3D rig and the live ESP32-CAM view side by side (stacked on a phone).
-4. **"NEEDED NOW" card.** The card that matters for the current state is outlined: vibration
-   while drilling, inspection during review, interlocks before restart.
-5. Live vibration: the KPIs, RMS/peak trend with trip markers, anomaly z-score with the trip
-   line, and the raw waveform.
-6. Tip inspection: the image, the four classes, UNKNOWN warning, confidence ("not provided"
-   unless a calibrated model exists), who decided, and operator labelling.
-7. Restart interlocks, system health, and the fault and event history.
+1. **Title:** DrillSense, Team 49, Hardware Hackathon 4.0 (Kumaraguru College of Technology, Coimbatore), the rig model, and a one-line **system check**. The check runs at start; tap it to see the tick list.
+2. **STOP** in the header (pinned to the bottom of a phone screen). It stops the drill motor. The dashboard can never start it.
+3. **NOW panel.** The current state, the one thing to do next, and only the buttons that are valid now.
+4. **Workflow track** with the current stage highlighted.
+5. **Rig model (live 3D)** and **camera live view** side by side.
+6. Vibration (RMS, peak, anomaly score, main frequency + chart), tip inspection, and the restart checklist.
+7. **More details** (folded): vibration analysis, camera angles, hardware health (I2C, Wi-Fi, UART), event history, and camera calibration.
+
+**Light / dark** mode: the button in the header (remembered per device; first visit follows the system setting).
+**Phone:** the 📱 button shows the address to open on a phone on the same Wi-Fi or hotspot. On phones the 3D view runs at ~30 fps, uses fewer pixels and pauses when scrolled away, so the page stays fast.
 
 The red alarm overlay and voice ("Drilling stop", "Change the drill tip") appear on every open
 dashboard. Turn on **Voice** once per device, because browsers need a tap before they can speak.

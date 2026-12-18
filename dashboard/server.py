@@ -166,6 +166,7 @@ class Hub:
                 "t": "snapshot", "source": self.source, "link_ok": self.link_ok, "tel": self.tel,
                 "feats": list(self.feats), "events": list(self.events)[-100:], "wave": list(self.wave),
                 "notify": self.notifier.describe(), "server_time": time.time(),
+                "phone_url": getattr(self, "phone_url", ""),
             }
 
     def set_link(self, ok: bool, why: str = ""):
@@ -962,6 +963,7 @@ def main(argv=None):
     stream = CameraStream(None if a.sim else stream_url)
     httpd = ThreadingHTTPServer((a.host, a.port), make_handler(hub, device, a.cam_url, a.sim, stream))
     httpd.daemon_threads = True
+    hub.phone_url = f"http://{lan_ip()}:{a.port}"
     print(f"DrillSense dashboard ({'SIMULATOR' if a.sim else a.serial}) on http://localhost:{a.port}  "
           f"phone: http://{lan_ip()}:{a.port}")
     print(f"logs: {hub.log_dir}   push: {'ntfy topic ' + a.ntfy_topic if a.ntfy_topic else 'off'}")
