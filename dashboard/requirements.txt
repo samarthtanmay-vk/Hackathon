@@ -1,0 +1,1 @@
+pyserial>=3.5   # only needed for the real rig (--serial); the simulator uses the standard library only
