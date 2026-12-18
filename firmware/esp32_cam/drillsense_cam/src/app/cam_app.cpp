@@ -7,6 +7,8 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_camera.h>
+#include <esp_http_server.h>
+#include <freertos/semphr.h>
 #include <img_converters.h>
 
 #include "../config/cam_config.h"
@@ -119,8 +121,21 @@ static void flash(bool on) {
 #endif
 }
 
+// The live stream (own HTTP task) and inspection captures share the camera driver.
+static SemaphoreHandle_t cam_lock = nullptr;
+static volatile uint32_t stream_frames = 0;
+static volatile bool stream_active = false;
+
+static bool captureFrameLocked();
 // Captures one frame, keeps the JPEG, and fills `gray` (160x120). Returns false on failure.
 static bool captureFrame() {
+  if (cam_lock) xSemaphoreTake(cam_lock, portMAX_DELAY);
+  const bool ok = captureFrameLocked();
+  if (cam_lock) xSemaphoreGive(cam_lock);
+  return ok;
+}
+
+static bool captureFrameLocked() {
   if (!camera_ok) return false;
   flash(true);
   delay(150);  // let auto-exposure settle on the lit scene
@@ -264,14 +279,14 @@ static void onFrame(const Frame& f) {
 static void cors() { http.sendHeader("Access-Control-Allow-Origin", "*"); http.sendHeader("Cache-Control", "no-store"); }
 
 static void httpStatus() {
-  char b[400];
+  char b[480];
   snprintf(b, sizeof b,
            "{\"fw\":\"" DS_CAM_FW_VERSION "\",\"camera_ok\":%d,\"motion_enabled\":%d,\"angle\":%d,\"focus\":%d,\"image_id\":%u,"
            "\"jpeg_len\":%u,\"brightness\":%u,\"sharpness\":%u,\"quality\":%u,\"label\":\"%s\",\"diff_good\":%u,"
-           "\"diff_empty\":%u,\"ref_good\":%d,\"ref_empty\":%d,\"rssi\":%d}",
+           "\"diff_empty\":%u,\"ref_good\":%d,\"ref_empty\":%d,\"rssi\":%d,\"stream_active\":%d,\"stream_frames\":%lu}",
            camera_ok, motion.enabled(), motion.angle(), motion.focus(), image_id, (unsigned)last_jpeg_len, last_metrics.brightness,
            last_metrics.sharpness, (unsigned)last_metrics.quality, labelName(last_verdict.label), last_verdict.diff_good,
-           last_verdict.diff_empty, ref_good != nullptr, ref_empty != nullptr, WiFi.RSSI());
+           last_verdict.diff_empty, ref_good != nullptr, ref_empty != nullptr, WiFi.RSSI(), (int)stream_active, (unsigned long)stream_frames);
   cors();
   http.send(200, "application/json", b);
 }
@@ -304,6 +319,51 @@ static void httpRef() {
 
 #endif  // DS_HAVE_WIFI
 
+// ------------------------------------------------------------------ live MJPEG stream (port 81)
+// Runs in esp_http_server's own task, so it never blocks the UART protocol loop.
+// One client at a time: the dashboard server fans the stream out to every browser.
+#if DS_HAVE_WIFI
+#define STREAM_BOUNDARY "dsframe"
+static esp_err_t streamHandler(httpd_req_t* req) {
+  httpd_resp_set_type(req, "multipart/x-mixed-replace;boundary=" STREAM_BOUNDARY);
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  stream_active = true;
+  char part[96];
+  esp_err_t res = ESP_OK;
+  while (res == ESP_OK) {
+    if (!camera_ok) { res = ESP_FAIL; break; }
+    if (xSemaphoreTake(cam_lock, pdMS_TO_TICKS(500)) != pdTRUE) continue;  // inspection capture in progress
+    camera_fb_t* fb = esp_camera_fb_get();
+    if (!fb) { xSemaphoreGive(cam_lock); res = ESP_FAIL; break; }
+    const int n = snprintf(part, sizeof part, "\r\n--" STREAM_BOUNDARY "\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n",
+                           (unsigned)fb->len);
+    res = httpd_resp_send_chunk(req, part, n);
+    if (res == ESP_OK) res = httpd_resp_send_chunk(req, reinterpret_cast<const char*>(fb->buf), fb->len);
+    esp_camera_fb_return(fb);
+    xSemaphoreGive(cam_lock);
+    stream_frames = stream_frames + 1;
+    vTaskDelay(pdMS_TO_TICKS(60));  // ~10-12 fps at VGA; leaves air time for the protocol and inspections
+  }
+  stream_active = false;
+  return res;
+}
+
+static void startStreamServer() {
+  httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+  cfg.server_port = 81;
+  cfg.ctrl_port = 32769;
+  cfg.max_open_sockets = 2;
+  httpd_handle_t h = nullptr;
+  if (httpd_start(&h, &cfg) != ESP_OK) return;
+  httpd_uri_t u = {};
+  u.uri = "/stream";
+  u.method = HTTP_GET;
+  u.handler = streamHandler;
+  httpd_register_uri_handler(h, &u);
+}
+#endif
+
 // ------------------------------------------------------------------ setup / loop
 void camSetup() {
   Serial.begin(CAM_LINK_BAUD);  // UART0 = link to the GLYPH C3. No debug prints!
@@ -312,6 +372,7 @@ void camSetup() {
   ledcAttach(PIN_FLASH_LED, 5000, 8);
   ledcWrite(PIN_FLASH_LED, 0);
 #endif
+  cam_lock = xSemaphoreCreateMutex();
   motion.setProgress(&onMotionProgress);
   motion.begin();
   camera_ok = initCamera();
@@ -331,6 +392,7 @@ void camSetup() {
   http.on("/preview.jpg", httpPreview);
   http.on("/ref", httpRef);
   http.begin();
+  startStreamServer();
 #endif
   Frame p{};
   putCameraReady(p, {kProtocolVersion, flags()});

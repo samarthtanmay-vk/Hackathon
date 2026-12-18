@@ -255,6 +255,85 @@ class Notifier:
         threading.Thread(target=_go, daemon=True).start()
 
 
+# --------------------------------------------------------------------------- live camera stream
+class CameraStream:
+    """Pulls the ESP32-CAM's MJPEG stream (one connection, which is all the camera
+    allows) and fans the latest frame out to every browser."""
+
+    def __init__(self, url: str | None):
+        self.url = url
+        self.cond = threading.Condition()
+        self.frame: bytes | None = None
+        self.seq = 0
+        self.clients = 0
+        self.last_client = 0.0
+        self.fps = 0.0
+        self.error = ""
+        self._running = False
+
+    def _ensure(self):
+        if self.url and not self._running:
+            self._running = True
+            threading.Thread(target=self._pull, daemon=True).start()
+
+    def _pull(self):
+        while self.clients > 0 or time.time() - self.last_client < 10:
+            try:
+                with urllib.request.urlopen(self.url, timeout=8) as r:
+                    self.error = ""
+                    t0, n = time.time(), 0
+                    while self.clients > 0 or time.time() - self.last_client < 10:
+                        length = None
+                        while True:  # part headers
+                            line = r.readline()
+                            if not line:
+                                raise ConnectionError("stream ended")
+                            line = line.strip()
+                            if line.lower().startswith(b"content-length:"):
+                                length = int(line.split(b":", 1)[1])
+                            elif not line and length is not None:
+                                break
+                        data = r.read(length)
+                        with self.cond:
+                            self.frame, self.seq = data, self.seq + 1
+                            self.cond.notify_all()
+                        n += 1
+                        if time.time() - t0 >= 2:
+                            self.fps, t0, n = n / (time.time() - t0), time.time(), 0
+            except Exception as exc:
+                self.error = str(exc)[:120]
+                self.fps = 0.0
+                time.sleep(2)
+        self._running = False
+
+    def serve(self, handler) -> None:
+        self.clients += 1
+        self.last_client = time.time()
+        self._ensure()
+        boundary = b"dsframe"
+        handler.send_response(200)
+        handler.send_header("Content-Type", "multipart/x-mixed-replace; boundary=dsframe")
+        handler.send_header("Cache-Control", "no-store")
+        handler.end_headers()
+        last = -1
+        try:
+            while True:
+                with self.cond:
+                    self.cond.wait_for(lambda: self.seq != last, timeout=5)
+                    frame, last = self.frame, self.seq
+                if frame is None:
+                    continue
+                handler.wfile.write(b"--" + boundary + b"\r\nContent-Type: image/jpeg\r\nContent-Length: " +
+                                    str(len(frame)).encode() + b"\r\n\r\n" + frame + b"\r\n")
+                handler.wfile.flush()
+                self.last_client = time.time()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            self.clients -= 1
+            self.last_client = time.time()
+
+
 # --------------------------------------------------------------------------- serial source
 class SerialSource:
     name = "serial"
@@ -718,7 +797,7 @@ def sim_image_svg(label: str, image_id: int) -> bytes:
 
 
 # --------------------------------------------------------------------------- HTTP
-def make_handler(hub: Hub, device, cam_url: str | None, sim: bool):
+def make_handler(hub: Hub, device, cam_url: str | None, sim: bool, stream: "CameraStream | None" = None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "DrillSense/0.1"
 
@@ -754,7 +833,10 @@ def make_handler(hub: Hub, device, cam_url: str | None, sim: bool):
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
-                return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+                html = (STATIC / "index.html").read_text(encoding="utf-8")
+                html = html.replace("<!--THREE_JS-->", '<script src="/vendor/three.min.js"></script>', 1)
+                html = html.replace("<!--RIG3D_JS-->", '<script src="/rig3d.js"></script>', 1)
+                return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
             if path == "/api/snapshot":
                 return self._json(hub.snapshot())
             if path == "/api/image":
@@ -763,6 +845,18 @@ def make_handler(hub: Hub, device, cam_url: str | None, sim: bool):
                 return self._proxy_cam("/preview.jpg")
             if path == "/events":
                 return self._sse()
+            if path == "/api/stream":
+                if sim or not stream or not stream.url:
+                    return self._json({"error": "no live stream: start with --cam-url (camera on Wi-Fi)"}, 404)
+                return stream.serve(self)
+            if path == "/api/stream_status":
+                return self._json({"available": bool(stream and stream.url) and not sim, "fps": round(stream.fps, 1) if stream else 0,
+                                   "error": stream.error if stream else "", "clients": stream.clients if stream else 0})
+            if path == "/vendor/three.min.js":
+                return self._send(200, (STATIC / "vendor" / "three.min.js").read_bytes(), "application/javascript",
+                                  {"Cache-Control": "max-age=86400"})
+            if path == "/rig3d.js":
+                return self._send(200, (STATIC / "rig3d.js").read_bytes(), "application/javascript")
             return self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
@@ -841,6 +935,8 @@ def main(argv=None):
     src.add_argument("--sim", action="store_true", help="run the built-in simulator (no hardware)")
     ap.add_argument("--baud", type=int, default=921600)
     ap.add_argument("--cam-url", default=os.environ.get("DS_CAM_URL"), help="ESP32-CAM base URL, e.g. http://192.168.1.50")
+    ap.add_argument("--cam-stream-url", default=os.environ.get("DS_CAM_STREAM_URL"),
+                    help="MJPEG stream URL (default: <cam-url host>:81/stream)")
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 lets phones on the same Wi-Fi connect")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--log-dir", default=str(HERE / "logs"))
@@ -858,7 +954,13 @@ def main(argv=None):
         device = SerialSource(hub, a.serial, a.baud)
         hub.cam_url = a.cam_url
 
-    httpd = ThreadingHTTPServer((a.host, a.port), make_handler(hub, device, a.cam_url, a.sim))
+    stream_url = a.cam_stream_url
+    if not stream_url and a.cam_url:
+        from urllib.parse import urlparse
+        u = urlparse(a.cam_url)
+        stream_url = f"{u.scheme or 'http'}://{u.hostname}:81/stream"
+    stream = CameraStream(None if a.sim else stream_url)
+    httpd = ThreadingHTTPServer((a.host, a.port), make_handler(hub, device, a.cam_url, a.sim, stream))
     httpd.daemon_threads = True
     print(f"DrillSense dashboard ({'SIMULATOR' if a.sim else a.serial}) on http://localhost:{a.port}  "
           f"phone: http://{lan_ip()}:{a.port}")

@@ -21,6 +21,8 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--text-primary)}
+body{background:radial-gradient(1200px 600px at 10% -10%,rgba(51,140,237,.10),transparent 60%),
+  radial-gradient(900px 500px at 110% 10%,rgba(0,168,136,.07),transparent 60%),var(--bg);background-attachment:fixed}
 body{padding:0 0 env(safe-area-inset-bottom)}
 button{font:inherit;color:inherit}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -43,12 +45,14 @@ header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px
 main{max-width:1440px;margin:0 auto;padding:16px;display:grid;gap:var(--gap)}
 
 /* ---------- hero: what matters NOW ---------- */
-.hero{border-radius:18px;padding:20px 22px;background:var(--surface-1);border:1px solid var(--line);position:relative;overflow:hidden;
+.hero{transition:background .6s,box-shadow .6s;border-radius:18px;padding:20px 22px;background:var(--surface-1);border:1px solid var(--line);position:relative;overflow:hidden;
   display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:18px}
 .hero::before{content:"";position:absolute;inset:0 auto 0 0;width:8px;background:var(--hero-accent,var(--info))}
 .hero[data-tone="good"]{--hero-accent:var(--good)}
 .hero[data-tone="warn"]{--hero-accent:var(--warning)}
-.hero[data-tone="crit"]{--hero-accent:var(--critical);background:linear-gradient(90deg,rgba(220,60,61,.16),var(--surface-1) 55%)}
+.hero[data-tone="crit"]{--hero-accent:var(--critical);background:linear-gradient(90deg,rgba(220,60,61,.18),var(--surface-1) 55%);animation:alarm 1.6s ease-in-out infinite}
+@keyframes alarm{0%,100%{box-shadow:0 0 0 0 rgba(220,60,61,0)}50%{box-shadow:0 0 0 3px rgba(220,60,61,.55),0 0 38px rgba(220,60,61,.35)}}
+.hero[data-tone="good"]{background:linear-gradient(90deg,rgba(10,172,35,.10),var(--surface-1) 50%)}
 .hero[data-tone="info"]{--hero-accent:var(--info)}
 .hero .kicker{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:var(--text-secondary);display:flex;gap:8px;align-items:center}
 .hero h1{margin:6px 0 4px;font-size:clamp(26px,4vw,40px);line-height:1.1;letter-spacing:.2px}
@@ -86,7 +90,7 @@ main{max-width:1440px;margin:0 auto;padding:16px;display:grid;gap:var(--gap)}
 
 /* ---------- cards ---------- */
 .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap)}
-.card{background:var(--surface-1);border:1px solid var(--line);border-radius:var(--radius);padding:16px;min-width:0;position:relative}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 40%),var(--surface-1);border:1px solid var(--line);border-radius:var(--radius);padding:16px;min-width:0;position:relative;transition:border-color .4s,box-shadow .4s,transform .25s}
 .card h2{margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px;letter-spacing:.2px}
 .card h2 .spacer{flex:1}
 .card.focus{border-color:var(--series-1);box-shadow:0 0 0 1px var(--series-1),0 8px 30px rgba(51,140,237,.15)}
@@ -108,7 +112,8 @@ main{max-width:1440px;margin:0 auto;padding:16px;display:grid;gap:var(--gap)}
 }
 
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
-.tile{background:var(--surface-2);border-radius:10px;padding:9px 11px}
+.tile{background:var(--surface-2);border-radius:10px;padding:9px 11px;transition:background .4s}
+.tile.bump{background:#22314a}
 .tile .l{font-size:11px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.6px}
 .tile .v{font-size:21px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
 .tile .u{font-size:12px;color:var(--text-secondary);font-weight:500;margin-left:3px}
@@ -139,6 +144,29 @@ canvas.wave{height:120px}
 .unknown.show{display:block}
 .labelrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .labelrow .btn{padding:8px 10px;min-height:38px;font-size:13px;flex:1 1 auto}
+
+/* stage: 3D rig + live camera */
+.stage{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:var(--gap)}
+.rig3d{position:relative;height:clamp(300px,42vw,470px);border-radius:12px;overflow:hidden;background:#0b0d11;cursor:grab;touch-action:none}
+.rig3d:active{cursor:grabbing}
+.rig3d canvas,.livebox canvas{display:block;width:100%!important;height:100%!important}
+.hud{position:absolute;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.hud.tl{left:10px;top:10px}.hud.br{right:10px;bottom:10px}.hud.bl{left:10px;bottom:10px}.hud.tr{right:10px;top:10px}
+.hud .chip{background:rgba(11,13,17,.72);backdrop-filter:blur(4px)}
+.hint{font-size:11.5px;color:var(--text-muted);margin-top:8px}
+.livebox{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#06070a;border:1px solid var(--line)}
+.livebox img{width:100%;height:100%;object-fit:cover;display:block}
+.livebox .scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
+.livebox .vign{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 60px rgba(0,0,0,.7)}
+.livebox .cross{position:absolute;left:50%;top:50%;width:46px;height:46px;transform:translate(-50%,-50%);border:1.5px solid rgba(255,255,255,.55);border-radius:50%;pointer-events:none}
+.livebox .cross::before,.livebox .cross::after{content:"";position:absolute;background:rgba(255,255,255,.55)}
+.livebox .cross::before{left:50%;top:-10px;bottom:-10px;width:1.5px}.livebox .cross::after{top:50%;left:-10px;right:-10px;height:1.5px}
+.livebox .off{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--text-muted);font-size:13px;padding:20px}
+.rec{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--critical);animation:blink 1.2s steps(2) infinite}
+@keyframes blink{50%{opacity:.15}}
+.livestats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+@media (max-width:1100px){.stage{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){.hero[data-tone="crit"]{animation:none}.rec{animation:none}}
 
 /* camera position */
 .rig{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;align-items:center}
@@ -242,6 +270,35 @@ canvas.wave{height:120px}
   </section>
 
   <nav class="track" id="track" aria-label="Workflow"></nav>
+
+  <section class="stage">
+    <div class="card" id="card3d">
+      <h2>Rig · live 3D <span class="spacer"></span><span class="small muted">driven by live telemetry</span></h2>
+      <div class="rig3d" id="rig3d">
+        <div class="hud tl"><span class="chip info" id="h3State">–</span><span class="chip mute" id="h3Motor">motor –</span></div>
+        <div class="hud br"><span class="chip mute" id="h3Arm">arm –</span><span class="chip mute" id="h3Vib">vib –</span></div>
+        <div class="off" id="rigOff" hidden style="position:absolute;inset:0;display:grid;place-items:center;color:var(--text-muted)">3D view unavailable in this browser (WebGL off).</div>
+      </div>
+      <div class="hint">Drag to rotate · scroll to zoom · double-click to reset. The model moves only from telemetry: spin = motor command, shake = measured RMS, arm and camera = reported state and angles.</div>
+    </div>
+    <div class="card" id="cardLive">
+      <h2>ESP32-CAM live <span id="liveChip" class="chip mute">–</span><span class="spacer"></span><span class="small muted mono" id="liveFps"></span></h2>
+      <div class="livebox" id="livebox">
+        <img id="liveImg" alt="Live ESP32-CAM video" hidden>
+        <div id="liveSim" style="position:absolute;inset:0" hidden></div>
+        <div class="scan"></div><div class="vign"></div><div class="cross"></div>
+        <div class="hud tl"><span class="chip crit"><span class="rec"></span> <span id="liveTag">LIVE</span></span></div>
+        <div class="hud tr"><span class="chip mute mono" id="liveClock">–</span></div>
+        <div class="hud bl"><span class="chip mute mono" id="liveAngle">orbit –</span><span class="chip mute mono" id="liveFocus">focus –</span></div>
+        <div class="off" id="liveOff" hidden>Live view offline.<br>Put the ESP32-CAM on Wi-Fi and start the server with <span class="mono">--cam-url http://&lt;cam-ip&gt;</span>.</div>
+      </div>
+      <div class="livestats">
+        <div class="tile"><div class="l">Phase</div><div class="v" style="font-size:15px" id="livePhase">–</div></div>
+        <div class="tile"><div class="l">Last image</div><div class="v" style="font-size:15px" id="liveImgId">–</div></div>
+        <div class="tile"><div class="l">Quality</div><div class="v" style="font-size:15px" id="liveQual">–</div></div>
+      </div>
+    </div>
+  </section>
 
   <div class="grid">
     <!-- ===================== VIBRATION ===================== -->
@@ -402,6 +459,8 @@ canvas.wave{height:120px}
 </div>
 <div class="toast" id="toast"></div>
 
+<!--THREE_JS-->
+<!--RIG3D_JS-->
 <!--STANDALONE_SIM-->
 <script>
 "use strict";
@@ -469,9 +528,9 @@ function onMsg(m){
   switch(m.t){
     case "snapshot":
       S.source = m.source; S.tel = m.tel||{}; S.feats = m.feats||[]; S.events = m.events||[]; S.wave = m.wave||[];
-      setLink(m.link_ok); S.notify = m.notify; renderAll(); break;
+      setLink(m.link_ok); S.notify = m.notify; renderAll(); if (!RIG.liveSetup){ RIG.liveSetup = true; setupLive(); } break;
     case "tel": { const prev = S.tel.state; S.tel = m; setLink(true); renderTel(prev); break; }
-    case "feat": S.feats.push(m); if (S.feats.length>240) S.feats.shift(); renderVib(); break;
+    case "feat": S.feats.push(m); if (S.feats.length>240) S.feats.shift(); renderVib(); if (RIG.ok) window.Rig3D.update(S.tel, m); break;
     case "wave": S.wave = m.d; drawWave(); break;
     case "link": setLink(m.ok, m.why); break;
     case "announce": pushEvent(m); announce(m); break;
@@ -540,12 +599,14 @@ function renderHero(){
   $("headline").textContent = meta.t;
   $("prompt").textContent = t.prompt || "";
   $("reject").textContent = t.reject ? "⚠ "+t.reject : "";
-  const box = $("actions"); box.innerHTML = "";
-  for (const a of actionsFor(t)){
+  const box = $("actions"), acts = actionsFor(t);
+  const sig = JSON.stringify(acts) + S.link;
+  if (box.dataset.sig !== sig){ box.dataset.sig = sig; box.innerHTML = "";
+  for (const a of acts){
     if (a.hint){ const s = document.createElement("div"); s.className="muted"; s.style.alignSelf="center"; s.textContent = a.hint; box.appendChild(s); continue; }
     const b = document.createElement("button"); b.className = "btn "+(a.cls||""); b.textContent = a.label; b.disabled = !!a.disabled || !S.link;
     b.onclick = () => cmd(a.cmd); box.appendChild(b);
-  }
+  } }
   const on = !!t.motor_cmd, m = $("motor"); m.className = "motor "+(on?"on":"off");
   $("motorTxt").textContent = on ? (t.relay_driven ? "ON" : "ON (dry run)") : "OFF";
   $("relayTxt").textContent = t.relay_enabled ? (t.relay_driven ? "energised" : "off") : "disabled in firmware";
@@ -570,9 +631,9 @@ function renderTrack(){
 
 function renderFocus(){
   const s = S.tel.state;
-  const map = {RUNNING:"cardVib", SPINDOWN:"cardVib", INSPECTING:"cardCam", RESULT_REVIEW:"cardInsp", AWAIT_REPLACEMENT:"cardInsp",
+  const map = {RUNNING:"card3d", SPINDOWN:"cardVib", INSPECTING:"cardCam", RESULT_REVIEW:"cardInsp", AWAIT_REPLACEMENT:"cardInsp",
                VERIFYING:"cardCam", READY_TO_RESTART:"cardLock", AWAIT_ARM_DOWN:"cardLock", RETURN_HOME:"cardCam", FAULT_LOCKOUT:"cardHealth"};
-  for (const id of ["cardVib","cardInsp","cardCam","cardLock","cardHealth"]) $(id).classList.toggle("focus", map[s]===id);
+  for (const id of ["card3d","cardVib","cardInsp","cardCam","cardLock","cardHealth"]) $(id).classList.toggle("focus", map[s]===id);
 }
 
 function renderInspection(){
@@ -661,11 +722,22 @@ document.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => {
   S.filter = b.dataset.filter; document.querySelectorAll("[data-filter]").forEach(x => x.setAttribute("aria-pressed", x===b)); renderLog();
 });
 
+const TW = {};
+function tween(id, v, d){
+  const el = $(id); if (v===undefined||v===null||Number.isNaN(+v)) { el.textContent = "–"; return; }
+  const st = TW[id] || (TW[id] = {cur:+v, to:+v, raf:0});
+  if (Math.abs(+v - st.to) > Math.abs(st.to)*0.15 + 1e-6) { const t = el.closest(".tile"); if (t){ t.classList.add("bump"); setTimeout(()=>t.classList.remove("bump"), 350); } }
+  st.to = +v;
+  if (st.raf) return;
+  const step = () => { st.cur += (st.to - st.cur) * 0.22; if (Math.abs(st.to-st.cur) < Math.pow(10,-d)/2) st.cur = st.to;
+    el.textContent = st.cur.toFixed(d); st.raf = st.cur===st.to ? 0 : requestAnimationFrame(step); };
+  st.raf = requestAnimationFrame(step);
+}
 function renderVib(){
   const f = S.feats[S.feats.length-1] || {};
-  $("kRms").textContent = fmt(f.rms); $("kPeak").textContent = fmt(f.peak); $("kP2p").textContent = fmt(f.p2p);
-  $("kCrest").textContent = fmt(f.crest,2); $("kKurt").textContent = fmt(f.kurt,2); $("kDom").textContent = fmt(f.dom,0);
-  $("kZ").textContent = fmt(f.z,1); $("kZf").textContent = f.zf && f.zf!=="none" ? f.zf : "";
+  tween("kRms", f.rms, 3); tween("kPeak", f.peak, 3); tween("kP2p", f.p2p, 3);
+  tween("kCrest", f.crest, 2); tween("kKurt", f.kurt, 2); tween("kDom", f.dom, 0);
+  tween("kZ", f.z, 1); $("kZf").textContent = f.zf && f.zf!=="none" ? f.zf : "";
   $("kFs").textContent = fmt(f.fs,0);
   const v = (S.tel.sensor_ok===0) ? "SENSOR_FAULT" : (f.vib || S.tel.vib || "–");
   chip($("vibChip"), v, VIB_TONE[v] || "mute");
@@ -675,7 +747,7 @@ function renderVib(){
 }
 
 function renderTel(prev){
-  renderHeader(); renderHero(); renderTrack(); renderFocus(); renderInspection(); renderCam(); renderLocks(); renderHealth();
+  renderHeader(); renderHero(); renderTrack(); renderFocus(); renderInspection(); renderCam(); renderStage(); renderLocks(); renderHealth();
   if (prev !== S.tel.state && S.tel.state==="RUNNING") $("overlay").classList.remove("show");
 }
 function renderAll(){ renderTel(); renderVib(); renderLog(); drawWave(); }
@@ -790,6 +862,52 @@ function animatePose(){
 }
 requestAnimationFrame(animatePose);
 
+// ---------- 3D rig + live camera ----------
+const RIG = { ok:false, live:"none" };
+function initStage(){
+  if (window.Rig3D) RIG.ok = window.Rig3D.init($("rig3d"), $("liveSim"));
+  $("rigOff").hidden = RIG.ok;
+}
+async function setupLive(){
+  if (S.source === "sim" || window.DSStandalone) {
+    RIG.live = "sim";
+  } else {
+    try { const r = await fetch("/api/stream_status"); const j = await r.json(); RIG.live = j.available ? "real" : "none"; }
+    catch(e){ RIG.live = "none"; }
+  }
+  const img = $("liveImg");
+  if (RIG.live === "real") {
+    img.hidden = false; $("liveSim").hidden = true; $("liveOff").hidden = true;
+    img.onerror = () => { img.hidden = true; $("liveOff").hidden = false; chip($("liveChip"), "OFFLINE", "crit"); setTimeout(() => { img.src = "/api/stream?t="+Date.now(); img.hidden=false; $("liveOff").hidden=true; }, 4000); };
+    img.src = "/api/stream?t=" + Date.now();
+    chip($("liveChip"), "LIVE STREAM", "good"); $("liveTag").textContent = "LIVE";
+    setInterval(async () => { try { const j = await (await fetch("/api/stream_status")).json(); $("liveFps").textContent = j.fps ? j.fps.toFixed(1)+" fps" : ""; } catch(e){} }, 2000);
+  } else if (RIG.live === "sim" && RIG.ok) {
+    $("liveSim").hidden = false; img.hidden = true; $("liveOff").hidden = true;
+    window.Rig3D.setCamViewVisible(true);
+    chip($("liveChip"), "SIMULATED VIEW", "warn"); $("liveTag").textContent = "SIM";
+  } else {
+    $("liveOff").hidden = false; img.hidden = true; $("liveSim").hidden = true;
+    chip($("liveChip"), "OFFLINE", "mute");
+  }
+}
+function renderStage(){
+  const t = S.tel, meta = STATES[t.state] || {tone:"info"};
+  chip($("h3State"), t.state || "–", {good:"good",warn:"warn",crit:"crit"}[meta.tone] || "info");
+  chip($("h3Motor"), t.motor_cmd ? (t.relay_driven ? "motor ON" : "motor ON · dry run") : "motor OFF", t.motor_cmd ? "good" : "mute");
+  const lifted = ["INSPECTING","RESULT_REVIEW","AWAIT_REPLACEMENT","VERIFYING","RETURN_HOME","AWAIT_ARM_DOWN"].includes(t.state);
+  chip($("h3Arm"), lifted ? "arm at camera" : "arm in drilling position", lifted ? "info" : "mute");
+  const v = t.sensor_ok===0 ? "SENSOR_FAULT" : (t.vib || "–");
+  chip($("h3Vib"), v, VIB_TONE[v] || "mute");
+  $("liveAngle").textContent = t.angle!=null ? `orbit ${Math.round(t.angle)}°` : "orbit –";
+  $("liveFocus").textContent = t.focus!=null ? `focus ${Math.round(t.focus)}°` : "focus –";
+  $("livePhase").textContent = t.cam_phase || "–";
+  $("liveImgId").textContent = t.has_image ? "#"+t.image_id : "–";
+  $("liveQual").textContent = t.has_image ? (QUALITY[t.quality]||"?") : "–";
+  if (RIG.ok) window.Rig3D.update(t, S.feats[S.feats.length-1]);
+}
+setInterval(() => { $("liveClock").textContent = new Date().toLocaleTimeString(); }, 1000);
+
 // ---------- misc ----------
 $("btnLearn").onclick = () => { if (ask("Treat the next drilling cycle(s) as HEALTHY baseline data? Only do this with a known-good tip.")) cmd("learn_baseline"); };
 $("btnCancelLearn").onclick = () => cmd("cancel_baseline");
@@ -797,7 +915,7 @@ document.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => cmd(b.dat
 $("simOutcome").onchange = (e) => cmd("sim_camera_outcome", {label:e.target.value});
 let toastT; function toast(msg){ const t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display="none", 3800); }
 setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString(); }, 1000);
-renderTrack(); renderHeader(); connect();
+renderTrack(); renderHeader(); initStage(); connect();
 </script>
 </body>
 </html>

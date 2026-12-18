@@ -140,6 +140,8 @@ available to this work.
 | Voice on the dashboard device ("Drilling stop", "Change the drill tip") | IMPLEMENTED | browser text-to-speech |
 | Phone push notifications (ntfy) | IMPLEMENTED, not tested against the live service | |
 | Image + label dataset capture from your rig | IMPLEMENTED | needs the CAM on Wi-Fi |
+| Live 3D rig view on the dashboard (moves from telemetry only) | IMPLEMENTED + browser-tested with the simulator | |
+| ESP32-CAM live MJPEG stream (port 81) + dashboard relay | BUILD_VERIFIED (relay tested with a fake MJPEG source) | needs the CAM on Wi-Fi; test on the rig with T7 |
 | Hardware E-stop | NOT_IMPLEMENTED (hardware) | must be added, see section 3 |
 
 ---

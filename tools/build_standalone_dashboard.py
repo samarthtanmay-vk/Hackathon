@@ -19,6 +19,11 @@ marker = "<!--STANDALONE_SIM-->"
 if marker not in html:
     sys.exit("marker missing in index.html")
 html = html.replace(marker, "<script>\n" + sim + "\n</script>", 1)
+for mk, f in (("<!--THREE_JS-->", STATIC / "vendor" / "three.min.js"), ("<!--RIG3D_JS-->", STATIC / "rig3d.js")):
+    if mk not in html:
+        sys.exit(f"{mk} missing in index.html")
+    js = f.read_text(encoding="utf-8").replace("</script", "<\\/script")
+    html = html.replace(mk, "<script>\n" + js + "\n</script>", 1)
 html = html.replace("<title>DrillSense · Operator Dashboard</title>", "<title>DrillSense · Dashboard (simulated demo)</title>", 1)
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(html, encoding="utf-8")

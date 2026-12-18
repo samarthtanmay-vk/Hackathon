@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 1 });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type()==='error') errs.push(m.text()); });
-  await p.goto('process.env.DS_URL || 'http://localhost:8090/'');
+  await p.goto(process.env.DS_URL || 'http://localhost:8090/');
   const state = async () => (await p.textContent('#stateName')).trim();
   const wait = async (s, ms=15000) => { const t=Date.now(); while (Date.now()-t<ms){ if (await state()===s) return true; await p.waitForTimeout(200);} throw new Error('timeout waiting '+s+' got '+await state()); };
   await wait('IDLE');
