@@ -37,3 +37,10 @@ Thumbs.db
 desktop.ini
 .DS_Store
 .vscode/
+
+# ---- Secrets / local data ----
+firmware/esp32_cam/drillsense_cam/src/config/secrets.h
+dashboard/logs/
+__pycache__/
+*.pyc
+firmware/tests/build/
